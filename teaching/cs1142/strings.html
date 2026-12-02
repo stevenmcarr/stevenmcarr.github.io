@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strings in Memory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Lecture 23 walk-throughs: code on the left, bytes in memory on the right, narration + step controls underneath */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --ink: #18202c; --muted: #586274; --line: #d6dce5; --empty: #eaeef3;
+  --accent: #d6455d; --ok: #1f8a5a; --ok-soft: #d9f2e6; --bad: #c9334c; --bad-soft: #fbe1e5; --bad-ink: #ffffff;
+  --focus-line: #fff4d6; --warn: #b7791f; --warn-soft: #fdf0d5;
+  --cell: #f7f9fc; --sel: #dbe9fb; --sel-ink: #0d3a6e; --nul: #3a4558; --nul-ink: #ffffff;
+  --pad-a: #e2e6ec; --pad-b: #f7f8fa;
+  --t-stack: #3c7dd9; --t-heap: #1f8a5a; --t-ro: #b7791f; --t-java: #7a5cd6; --t-plain: #586274;
+  --ro-cell: #fbf3e2; --java-cell: #f1edfc; --heap-cell: #edf7f1;
+  --term-bg: #18202c; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a; --panel: #171c25; --ink: #e5e9f0; --muted: #9aa4b5; --line: #2b3342; --empty: #1e2430;
+    --accent: #ff6b81; --ok: #4cc98f; --ok-soft: #143222; --bad: #ff6b81; --bad-soft: #3a1820; --bad-ink: #0f131a;
+    --focus-line: #2c2a1c; --warn: #e0a84a; --warn-soft: #33290f;
+    --cell: #1e2430; --sel: #1a3150; --sel-ink: #cfe2ff; --nul: #8691a5; --nul-ink: #0f131a;
+    --pad-a: #262d3a; --pad-b: #1b212b;
+    --t-stack: #6fa6f0; --t-heap: #4cc98f; --t-ro: #e0a84a; --t-java: #a891ec; --t-plain: #9aa4b5;
+    --ro-cell: #2a2416; --java-cell: #231d38; --heap-cell: #15291f;
+    --term-bg: #0a0d12; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f131a; --panel: #171c25; --ink: #e5e9f0; --muted: #9aa4b5; --line: #2b3342; --empty: #1e2430;
+  --accent: #ff6b81; --ok: #4cc98f; --ok-soft: #143222; --bad: #ff6b81; --bad-soft: #3a1820; --bad-ink: #0f131a;
+  --focus-line: #2c2a1c; --warn: #e0a84a; --warn-soft: #33290f;
+  --cell: #1e2430; --sel: #1a3150; --sel-ink: #cfe2ff; --nul: #8691a5; --nul-ink: #0f131a;
+  --pad-a: #262d3a; --pad-b: #1b212b;
+  --t-stack: #6fa6f0; --t-heap: #4cc98f; --t-ro: #e0a84a; --t-java: #a891ec; --t-plain: #9aa4b5;
+  --ro-cell: #2a2416; --java-cell: #231d38; --heap-cell: #15291f;
+  --term-bg: #0a0d12; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font-sans); }
+.wrap {
+  max-width: 1320px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+header h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 80ch; }
+code, .mono { font-family: var(--font-mono); }
+
+/* tabs, grouped by lecture section */
+.tabs { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.tg { display: flex; flex-direction: column; gap: 4px; }
+.tgl { font: 600 .68rem var(--font-sans); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.tgb { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: 500 .9rem var(--font-sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab small { opacity: .6; margin-left: 6px; font-family: var(--font-mono); font-size: .72rem; }
+
+.schead h2 { margin: 0; font-size: 1.3rem; }
+.schead h2 .sl { font: 500 .8rem var(--font-mono); color: var(--muted); margin-left: 10px; vertical-align: 2px; }
+.schead p { margin: 2px 0 0; color: var(--muted); max-width: 90ch; }
+
+.main { display: grid; grid-template-columns: minmax(0, 500px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.panel h3.ph { margin: 0 0 8px; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+.left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.sec + .sec { margin-top: 16px; }
+
+/* code */
+.code { font: 500 .85rem/1.75 var(--font-mono); overflow-x: auto; white-space: pre; }
+.code .ln { padding: 0 8px; border-radius: 4px; min-height: 1.75em; }
+.code .ln.focus { background: var(--focus-line); box-shadow: inset 3px 0 0 var(--warn); }
+.code .cm { color: var(--muted); font-weight: 400; }
+.code .kw { font-weight: 600; }
+.code .str { color: var(--ok); }
+.lang { font: 600 .68rem var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 2px; }
+.lang.j { color: var(--t-java); }
+.code + .lang { margin-top: 12px; }
+
+/* params */
+.params { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 500 .92rem var(--font-mono); }
+.params input { font: 500 .92rem var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 14ch; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hint { font-size: .82rem; color: var(--muted); margin: 8px 0 0; }
+
+/* variables */
+.vars { display: flex; flex-wrap: wrap; gap: 8px; }
+.vars:empty::before { content: "—"; color: var(--muted); }
+.var { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-family: var(--font-mono); background: var(--panel); }
+.var .vn { font-weight: 600; font-size: .9rem; margin-right: 8px; }
+.var .vv { font-weight: 600; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.var .vt { display: block; font-size: .7rem; color: var(--muted); }
+.var.hl { animation: flash 1.1s ease both; border-color: var(--accent); }
+.var.bad { border-color: var(--bad); background: var(--bad-soft); }
+.var.bad .vt { color: var(--bad); }
+.var.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+/* memory */
+.mem { display: flex; flex-direction: column; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
+.reg { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; border-top: 4px solid var(--rc); min-width: min-content; }
+.reg.k-stack { --rc: var(--t-stack); } .reg.k-heap { --rc: var(--t-heap); } .reg.k-ro { --rc: var(--t-ro); }
+.reg.k-java { --rc: var(--t-java); } .reg.k-plain, .reg.k-regs { --rc: var(--t-plain); }
+.rh { display: flex; justify-content: space-between; gap: 10px; font: 600 .78rem var(--font-sans); text-transform: uppercase; letter-spacing: .08em; color: var(--rc); margin-bottom: 6px; }
+.rh .rt { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.mrow { display: grid; grid-template-columns: 120px auto; gap: 10px; align-items: start; padding: 4px 0; }
+.mrow + .mrow { border-top: 1px dashed var(--line); }
+.mlab { display: flex; flex-direction: column; padding-top: 20px; min-width: 0; }
+.mlab .mn { font: 600 .95rem var(--font-mono); }
+.mlab .mt { font: 500 .72rem var(--font-mono); color: var(--muted); }
+.mlab .ma { font: 500 .7rem var(--font-mono); color: var(--muted); }
+.mrow.notes .mlab { padding-top: 0; }
+.mnote { font-size: .88rem; color: var(--muted); padding-top: 2px; }
+.mrow.notes .mnote { color: var(--ink); font-family: var(--font-mono); font-size: .85rem; }
+.mrow.hlrow { background: var(--focus-line); border-radius: 6px; }
+.cells { display: grid; grid-template-columns: repeat(var(--n), minmax(24px, 36px)); gap: 4px 3px; }
+.cw { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.mk { height: 20px; display: flex; flex-direction: column-reverse; align-items: center; gap: 1px; width: 100%; overflow: visible; }
+.pm { font: 600 .66rem/1 var(--font-mono); background: var(--accent); color: var(--bad-ink); border-radius: 4px; padding: 2px 4px; white-space: nowrap; position: relative; }
+.pm.pin { background: var(--ink); color: var(--bg); }
+.mk .pm + .pm { margin-bottom: 1px; }
+.cell { width: 100%; height: 34px; border-radius: 5px; border: 1px solid var(--line); background: var(--cell); display: flex; align-items: center; justify-content: center; font: 600 1rem var(--font-mono); transition: background .25s, color .25s; }
+.k-ro .cell { background: var(--ro-cell); }
+.k-java .cell { background: var(--java-cell); }
+.k-heap .cell { background: var(--heap-cell); }
+.cell.hx { font-size: .74rem; font-weight: 500; }
+.cell.nul { background: var(--nul); color: var(--nul-ink); border-color: var(--nul); font-size: .82rem; }
+.cell.junk { background: repeating-linear-gradient(45deg, var(--pad-a) 0 5px, var(--pad-b) 5px 10px); color: var(--muted); font-weight: 400; }
+.cell.seen { background: var(--ok-soft); border-color: var(--ok); }
+.cell.sel { background: var(--sel); color: var(--sel-ink); border-color: var(--t-stack); }
+.cell.cur { box-shadow: 0 0 0 3px var(--accent); }
+.cell.focus { box-shadow: 0 0 0 3px var(--warn); }
+.cell.leak { background: var(--bad-soft); border-color: var(--bad); }
+.cell.over { background: var(--bad); color: var(--bad-ink); border-color: var(--bad); }
+.cell.boom { background: var(--bad); color: var(--bad-ink); animation: shake .45s ease both; }
+.cell.ghost { background: transparent; border-style: dashed; color: var(--muted); text-decoration: line-through; }
+.cw.bey .cell:not(.over):not(.leak):not(.cur) { border-style: dashed; opacity: .8; }
+.cell.chg { animation: flash 1s ease both; }
+.mrow.freed .cell { background: repeating-linear-gradient(45deg, var(--pad-a) 0 5px, var(--pad-b) 5px 10px); color: var(--muted); }
+.mrow.freed .mn { text-decoration: line-through; color: var(--muted); }
+.sb { font: 500 .64rem var(--font-mono); color: var(--muted); height: 14px; margin-top: 1px; }
+.grp { font: 500 .7rem var(--font-mono); color: var(--muted); text-align: center; border-top: 2px solid var(--line); padding-top: 1px; margin: 0 2px; white-space: nowrap; }
+.grp.bad { color: var(--bad); border-color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--line); }
+
+.out { margin-top: 12px; border-radius: 8px; padding: 8px 12px; font: 500 .92rem var(--font-mono); background: var(--term-bg); color: var(--term-ink); white-space: pre-wrap; word-break: break-all; }
+.out .er { color: var(--term-err); }
+.out .pr { opacity: .6; }
+
+/* narration + controls */
+.narr { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.narr .count { font: 500 .75rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.narr h4 { margin: 0; font-size: 1.25rem; line-height: 1.3; text-wrap: balance; }
+.narr p { margin: 0; font-size: 1.02rem; max-width: 80ch; }
+.narr code { background: var(--empty); padding: 0 4px; border-radius: 4px; font-size: .93em; }
+.narr a { color: var(--accent); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.btn { font: 500 .9rem var(--font-sans); padding: 7px 13px; border-radius: 6px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.btn.sm { padding: 3px 9px; font-size: .82rem; }
+.btn.mono { font-family: var(--font-mono); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.speed { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); margin-left: auto; }
+.keys { font-size: .8rem; color: var(--muted); width: 100%; }
+kbd { font: 500 .75rem var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--panel); }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+
+@keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes shake { 0%,100% { transform: none; } 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (max-width: 560px) { header h1 { font-size: 1.4rem; } .mrow { grid-template-columns: 96px auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Strings in memory</h1>
+    <p>Step through the examples from Lecture 23, byte by byte. Pick a topic, then use <kbd>→</kbd> / <kbd>←</kbd> or the buttons. Model: x86-64 Linux, gcc, UTF-8; addresses are illustrative.</p>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Topics"></nav>
+
+  <div class="schead">
+    <h2 id="scTitle"></h2>
+    <p id="scBlurb"></p>
+  </div>
+
+  <div class="main">
+    <div class="left">
+      <section class="panel hidden" id="paramPanel">
+        <h3 class="ph">Try your own</h3>
+        <div class="params" id="params"></div>
+        <div class="presets" id="presets"></div>
+        <p class="hint" id="paramHint"></p>
+      </section>
+      <section class="panel">
+        <div id="codeWrap"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h3 class="ph">Values</h3>
+      <div class="vars" id="vars"></div>
+      <div class="mem" id="mem" style="margin-top:14px"></div>
+      <div class="legend">
+        <span><i style="background:var(--nul);border-color:var(--nul)"></i>'\0' terminator</span>
+        <span><i style="background:repeating-linear-gradient(45deg,var(--pad-a) 0 4px,var(--pad-b) 4px 8px)"></i><b class="mono">?</b> never written / freed</span>
+        <span><i style="border-style:dashed"></i>past the end of the array</span>
+        <span><i style="background:var(--bad);border-color:var(--bad)"></i>written where it should not be</span>
+        <span>hex (e.g. <b class="mono">C3</b>) = a byte that is not a printable ASCII character</span>
+      </div>
+      <div class="out hidden" id="out"></div>
+
+      <div class="narr" aria-live="polite">
+        <span class="count" id="count"></span>
+        <h4 id="ntitle"></h4>
+        <p id="nmsg"></p>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="resetBtn">Restart</button>
+        <button class="btn" id="backBtn">◀ Back</button>
+        <button class="btn primary" id="playBtn">▶ Play</button>
+        <button class="btn" id="stepBtn">Step ▶</button>
+        <label class="speed" for="speed">Speed <input type="range" id="speed" min="0.5" max="3" step="0.25" value="1"></label>
+        <span class="keys"><kbd>→</kbd> step &nbsp;<kbd>←</kbd> back &nbsp;<kbd>space</kbd> play &nbsp;<kbd>R</kbd> restart</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ===================== model helpers (no DOM) ===================== */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hex = (n) => "0x" + n.toString(16);
+const STK = 0x7ffc8e2a1b40, HEAP = 0x5555555592a0, ROD = 0x555555556004;
+const enc = new TextEncoder();
+const B = (s) => Array.from(enc.encode(s));
+const Z = (s) => B(s).concat([0]);
+const J = (n) => Array(n).fill(null);
+const range = (a, b) => Array.from({ length: b - a }, (_, j) => a + j);
+const h2 = (b) => b.toString(16).toUpperCase().padStart(2, "0");
+function le64(a) { let x = BigInt(a); const r = []; for (let i = 0; i < 8; i++) { r.push(Number(x & 0xffn)); x >>= 8n; } return r; }
+function ch(b) {
+  if (b === 0) return "<code>'\\0'</code>";
+  if (b === 10) return "<code>'\\n'</code>";
+  if (b === 32) return "<code>' '</code>";
+  if (b > 32 && b < 127) return "<code>'" + esc(String.fromCharCode(b)) + "'</code>";
+  return "<code>0x" + h2(b) + "</code>";
+}
+
+function rec() {
+  const m = { regions: [], vars: [], out: [] };
+  const steps = [];
+  const a = {
+    steps,
+    region(id, name, kind, tag) { m.regions.push({ id, name, kind, tag: tag || "", rows: [] }); return a; },
+    dropRegion(id) { m.regions = m.regions.filter((r) => r.id !== id); return a; },
+    row(rid, o) {
+      const reg = m.regions.find((x) => x.id === rid);
+      const bytes = o.bytes || [];
+      reg.rows.push({
+        id: o.id, name: o.name || "", type: o.type || "", addr: o.addr != null ? hex(o.addr) : "",
+        fmt: o.fmt || "", sub: o.sub === undefined ? "idx" : o.sub, wrap: o.wrap || 0, note: o.note || "",
+        size: o.size === undefined ? bytes.length : o.size, groups: o.groups || null, cls: o.cls || "",
+        cells: bytes.map((b, i) => ({ b, k: o.k || "", t: "", d: o.disp ? o.disp[i] : undefined, s: o.subs ? o.subs[i] : undefined })),
+        pins: [], tm: []
+      });
+      return a;
+    },
+    dropRow(id) { for (const r of m.regions) r.rows = r.rows.filter((x) => x.id !== id); return a; },
+    R(id) { for (const r of m.regions) for (const x of r.rows) if (x.id === id) return x; throw new Error("no row " + id); },
+    set(id, i, b, k) { const c = a.R(id).cells[i]; c.b = b; c.d = undefined; if (k !== undefined) c.k = k; return a; },
+    put(id, start, bytes, k) { bytes.forEach((b, j) => a.set(id, start + j, b, k)); return a; },
+    disp(id, i, d) { a.R(id).cells[i].d = d; return a; },
+    k(id, idx, cls) { const r = a.R(id); [].concat(idx).forEach((j) => { if (r.cells[j]) r.cells[j].k = cls; }); return a; },
+    t(id, idx, cls) { const r = a.R(id); [].concat(idx).forEach((j) => { if (r.cells[j]) r.cells[j].t = cls; }); return a; },
+    mark(id, i, label) { a.R(id).tm.push([i, label]); return a; },
+    pin(id, i, label) { const r = a.R(id); r.pins = r.pins.filter((p) => p[1] !== label); if (i != null) r.pins.push([i, label]); return a; },
+    unpin(label) { for (const r of m.regions) for (const x of r.rows) x.pins = x.pins.filter((p) => p[1] !== label); return a; },
+    rowCls(id, cls) { a.R(id).cls = cls; return a; },
+    note(id, t) { a.R(id).note = t; return a; },
+    group(id, groups) { a.R(id).groups = groups; return a; },
+    v(n, val, type, cls) {
+      const e = m.vars.find((x) => x.n === n);
+      if (e) { e.v = String(val); if (type !== undefined) e.type = type; e.cls = cls || ""; }
+      else m.vars.push({ n, v: String(val), type: type || "", cls: cls || "" });
+      return a;
+    },
+    unv(...ns) { m.vars = m.vars.filter((x) => !ns.includes(x.n)); return a; },
+    clearVars() { m.vars = []; return a; },
+    out(t, cls) { m.out.push({ t, cls: cls || "" }); return a; },
+    outAdd(t) { if (!m.out.length) m.out.push({ t: "", cls: "" }); m.out[m.out.length - 1].t += t; return a; },
+    clearOut() { m.out = []; return a; },
+    step(cl, title, text, jl) {
+      steps.push(Object.assign(JSON.parse(JSON.stringify(m)), {
+        cl: cl == null ? [] : [].concat(cl), jl: jl == null ? [] : [].concat(jl), title, text
+      }));
+      for (const r of m.regions) for (const x of r.rows) { x.tm = []; x.cells.forEach((c) => (c.t = "")); }
+      m.vars.forEach((x) => { if (x.cls === "hl") x.cls = ""; });
+      return a;
+    }
+  };
+  return a;
+}
+
+/* ===================== the walk-throughs ===================== */
+const SC = [];
+
+/* ---- 1. length vs sizeof (slides 3-4) ---- */
+SC.push({
+  id: "length", group: "What a string is", label: "Length & sizeof", slide: "slides 3–4",
+  title: "The same five letters, two very different things",
+  blurb: "A Java String is an object that stores its length. A C string is bytes ending in a zero, and strlen has to walk to that zero to find the length.",
+  java: ['String s = "hello";', "int n = s.length();"],
+  c: ['char s[] = "hello";', "size_t n = strlen(s);", "sizeof(s)", "char *p = s;", "sizeof(p)", "strlen(p)",
+      'char name[20] = "Ada";', "for (size_t i = 0; i < strlen(s); i++)", "    ..."],
+  build() {
+    const a = rec();
+    a.region("jh", "Java heap", "java", "managed by the JVM");
+    a.row("jh", { id: "jobj", name: "String", type: "object", sub: "", note: "length = 5 &nbsp;·&nbsp; value → &nbsp;·&nbsp; hash, methods …" });
+    a.row("jh", { id: "jval", name: "value", type: "5 characters", bytes: B("hello") });
+    a.R("jobj").cls = "notes";
+    a.v("s (Java)", "→ String object", "String");
+    a.step(null, "A Java String is an object",
+      "<code>s</code> is a reference to an object on the heap. The object records its <b>length</b> and holds the characters, and none of them can ever change. There is no terminator: Java never needs one, because the length is stored.", 0);
+    a.note("jobj", "<b>length = 5</b> &nbsp;·&nbsp; value → &nbsp;·&nbsp; hash, methods …");
+    a.v("n (Java)", 5, "int", "hl");
+    a.step(null, "length() reads a field",
+      "<code>s.length()</code> just returns the stored count. It costs the same for 5 characters or 5 million.", 1);
+
+    a.region("st", "C: main's stack frame", "stack", "writable");
+    a.row("st", { id: "s", name: "s", type: "char[6]", addr: STK, bytes: Z("hello") });
+    a.t("s", 5, "focus");
+    a.step(0, 'char s[] = "hello" is six bytes',
+      "No object, no length field, no methods: six bytes in <code>main</code>'s frame. The sixth, <code>'\\0'</code>, is the only thing marking where the string ends. Nothing in C knows that <code>s</code> is a string.");
+    const hb = Z("hello");
+    for (let i = 0; i <= 5; i++) {
+      a.mark("s", i, "i"); a.t("s", i, "cur"); a.t("s", range(0, i), "seen");
+      if (i < 5) {
+        a.v("strlen count", i + 1, "", "hl");
+        a.step(1, "strlen looks at s[" + i + "]", ch(hb[i]) + " is not zero, so strlen counts it: " + (i + 1) + " so far.");
+      } else {
+        a.unv("strlen count"); a.v("n (C)", 5, "size_t", "hl");
+        a.step(1, "strlen stops at the zero",
+          "<code>s[5]</code> is <code>'\\0'</code>, so strlen stops and returns <b>5</b>. It had to read 6 bytes to find that out; Java read one field.");
+      }
+    }
+    a.t("s", range(0, 6), "sel"); a.v("sizeof(s)", 6, "", "hl");
+    a.step(2, "sizeof(s) is 6, not 5",
+      "<code>sizeof</code> is answered by the compiler: it is the size of the <b>array</b>, terminator included. <code>strlen</code> is the length of the <b>string</b> stored in it. They differ by at least one.");
+    a.row("st", { id: "p", name: "p", type: "char *", addr: STK - 8, bytes: le64(STK), fmt: "hex" });
+    a.pin("s", 0, "p"); a.v("p", hex(STK), "char *", "hl");
+    a.step(3, "char *p = s copies an address",
+      "<code>p</code> is 8 bytes holding the address of <code>s[0]</code> (stored little-endian, low byte first). An address is all a function receives when you pass it <code>s</code>.");
+    a.t("p", range(0, 8), "sel"); a.v("sizeof(p)", 8, "", "hl");
+    a.step(4, "sizeof(p) is 8",
+      "That is the size of the <b>pointer</b>, not of what it points at. Inside a function whose parameter is <code>char *s</code>, <code>sizeof s</code> is always 8: the 6 is lost at the call.");
+    a.t("s", range(0, 5), "seen"); a.t("s", 5, "cur"); a.mark("s", 5, "stop");
+    a.step(5, "strlen(p) is still 5",
+      "strlen never needed the array's size. It walks from the address until it meets a zero, so it works the same through a pointer. That is why a function can compute <code>strlen</code> but never the array's <code>sizeof</code>.");
+    a.row("st", { id: "name", name: "name", type: "char[20]", addr: STK + 0x10, bytes: Z("Ada").concat(Array(16).fill(0)) });
+    a.t("name", range(0, 3), "seen"); a.t("name", 3, "focus");
+    a.v("sizeof name", 20, "", "hl"); a.v("strlen(name)", 3, "", "hl");
+    a.step(6, "Capacity is not length",
+      '<code>char name[20] = "Ada"</code>: 20 bytes of room (the initializer zero-fills the rest) holding a 3-character string. <code>sizeof</code> says how much <i>fits</i>; <code>strlen</code> says how much <i>is there</i>. Your code has to keep track of both.');
+    a.v("loop iterations", 5); a.v("strlen calls", 6); a.v("bytes read", 36, "", "bad");
+    a.step([7, 8], "strlen in the loop condition is O(n²)",
+      "The condition runs 6 times, and each <code>strlen</code> reads all 6 bytes: 36 reads for a 5-character string. For a 1&nbsp;MB string that is about 10<sup>12</sup> reads. Call <code>strlen</code> once before the loop, or loop until <code>s[i] == '\\0'</code>.");
+    return a.steps;
+  }
+});
+
+/* ---- 2. changing in place (slide 5) ---- */
+SC.push({
+  id: "change", group: "What a string is", label: "Changing in place", slide: "slide 5",
+  title: "Java strings never change. C strings change in place",
+  blurb: "toUpperCase makes a new String; the C loop rewrites the bytes where they are. And two C pointers to one buffer see each other's writes.",
+  java: ['String s = "hello";', "String t = s.toUpperCase();", "String u = s;"],
+  c: ['char s[] = "hello";', "for (char *c = s; *c; c++)", "    *c = toupper((unsigned char)*c);", "char *u = s;", "u[0] = 'J';", 'printf("%s\\n", s);'],
+  build() {
+    const a = rec();
+    a.region("jh", "Java heap", "java", "Strings are immutable");
+    a.row("jh", { id: "o1", name: "String #1", type: "object", bytes: B("hello") });
+    a.pin("o1", 0, "s"); a.v("s (Java)", "→ String #1", "String");
+    a.step(null, "A String object", "<code>s</code> refers to a String holding <code>hello</code>.", 0);
+    a.row("jh", { id: "o2", name: "String #2", type: "object", bytes: B("HELLO") });
+    a.pin("o2", 0, "t"); a.v("t (Java)", "→ String #2", "String", "hl");
+    a.step(null, "toUpperCase builds a new String",
+      "No String can be modified, so <code>toUpperCase</code> returns a <b>new</b> object. <code>s</code> is still <code>hello</code>.", 1);
+    a.pin("o1", 0, "u"); a.v("u (Java)", "→ String #1", "String", "hl");
+    a.step(null, "Sharing is safe in Java",
+      "<code>u</code> and <code>s</code> refer to the same object, and that is fine: nobody can change it. That is what immutability buys.", 2);
+
+    a.region("st", "C: main's stack frame", "stack", "writable");
+    a.row("st", { id: "s", name: "s", type: "char[6]", addr: STK, bytes: Z("hello") });
+    a.pin("s", 0, "s");
+    a.step(0, "A C string is just bytes", "Six writable bytes in <code>main</code>'s frame. Any of them can be changed.");
+    const up = B("HELLO"), lo = B("hello");
+    for (let i = 0; i < 5; i++) {
+      a.mark("s", i, "c"); a.t("s", i, "cur"); a.set("s", i, up[i]);
+      a.step([1, 2], "*c = toupper(*c) at s[" + i + "]",
+        "<code>c</code> points at <code>s[" + i + "]</code>: " + ch(lo[i]) + " becomes " + ch(up[i]) + " in place. No new string is made." +
+        (i === 0 ? " The <code>(unsigned char)</code> cast matters: <code>char</code> is signed on x86-64, and toupper is only defined for values 0–255." : ""));
+    }
+    a.mark("s", 5, "c"); a.t("s", 5, "focus");
+    a.step(1, "*c is 0, so the loop stops", "The loop condition <code>*c</code> is the terminator test: <code>'\\0'</code> is false. <code>s</code> itself now holds <code>HELLO</code>.");
+    a.pin("s", 0, "u"); a.v("u", hex(STK), "char *", "hl"); a.v("s", hex(STK), "char[6]");
+    a.step(3, "char *u = s copies the address, not the bytes",
+      "Exactly like assigning a Java reference: <code>u</code> and <code>s</code> now name the same six bytes. The difference is that these bytes can change.");
+    a.set("s", 0, 74); a.t("s", 0, "cur");
+    a.step(4, "u[0] = 'J' changes s too", "There is only one buffer, so a write through <code>u</code> is a write to <code>s</code>.");
+    a.out("JELLO");
+    a.step(5, 's is now "JELLO"',
+      "Two pointers to one buffer see each other's writes. If you need an independent string, copy it into an array of its own: <code>char v[6]; strcpy(v, s);</code>, with <code>v</code> big enough to hold it.");
+    return a.steps;
+  }
+});
+
+/* ---- 3. strcmp (slide 8) ---- */
+SC.push({
+  id: "strcmp", group: "String operations", label: "strcmp", slide: "slide 8",
+  title: "strcmp returns an order, not a yes or no",
+  blurb: "strcmp walks both strings together and returns the difference at the first byte that differs: negative, zero or positive.",
+  params: [{ k: "a", label: "a =", v: "apple" }, { k: "b", label: "b =", v: "banana" }],
+  presets: [["apple", "banana"], ["banana", "apple"], ["cat", "cat"], ["car", "cart"], ["Zoo", "apple"]],
+  hint: "Up to 12 characters each. Try upper case against lower case: 'Z' is 90 and 'a' is 97.",
+  java: ["a.compareTo(b)        // <0, 0 or >0", 'if (cmd.equals("quit")) quit();', "a == b                // same OBJECT?"],
+  c: ["int r = strcmp(a, b);   // inside:", "  while (*a && *a == *b)", "      a++, b++;", "  return (unsigned char)*a", "       - (unsigned char)*b;", "",
+      'if (strcmp(cmd, "quit"))     // bug!', "    quit();", "", 'char *x = "hi", *y = "hi", z[] = "hi";', "x == y    x == z    strcmp(x, z) == 0"],
+  build(p) {
+    const a = rec();
+    const A = Z(p.a), Bb = Z(p.b);
+    a.region("ab", "The two strings", "plain", "small numbers = byte values");
+    a.row("ab", { id: "a", name: "a", type: '"' + esc(p.a) + '"', bytes: A, sub: "code" });
+    a.row("ab", { id: "b", name: "b", type: '"' + esc(p.b) + '"', bytes: Bb, sub: "code" });
+    a.pin("a", 0, "a"); a.pin("b", 0, "b");
+    a.step(0, "strcmp walks both strings together",
+      "It compares the strings one byte at a time, as numbers (shown under each cell). The first byte that differs decides the order, just like <code>compareTo</code>.", 0);
+    for (let i = 0; ; i++) {
+      const x = A[i], y = Bb[i];
+      a.pin("a", i, "a"); a.pin("b", i, "b");
+      a.t("a", range(0, i), "seen"); a.t("b", range(0, i), "seen");
+      a.t("a", i, "cur"); a.t("b", i, "cur");
+      if (x !== 0 && x === y) {
+        a.step([1, 2], ch(x) + " = " + ch(y) + ": keep going", "Both bytes are " + x + " and neither is the terminator, so both pointers advance.");
+        continue;
+      }
+      const d = x - y;
+      a.v("r", d, "int", "hl");
+      let title, text;
+      if (x === 0 && y === 0) {
+        title = "Both reached '\\0' together: equal";
+        text = "Every byte matched, so strcmp returns <b>0</b>. Zero means <b>equal</b>, which is why the test is <code>strcmp(a, b) == 0</code>.";
+      } else {
+        const why = x === 0 ? "<code>a</code> ran out first, and a prefix sorts first." : y === 0 ? "<code>b</code> ran out first, and a prefix sorts first." : "";
+        title = ch(x) + " vs " + ch(y) + ": " + (d < 0 ? "a comes first" : "b comes first");
+        text = "The bytes differ (" + x + " vs " + y + "), so the loop stops and returns " + x + " − " + y + " = <b>" + d + "</b>. " + why +
+          " This simple version returns the byte difference; glibc may return any " + (d < 0 ? "negative" : "positive") + " value. <b>Only the sign is promised</b>: never test <code>== -1</code>.";
+      }
+      a.step([1, 3, 4], title, text, 0);
+      break;
+    }
+    a.dropRegion("ab"); a.clearVars();
+    a.region("bug", "The classic bug", "plain", "");
+    a.row("bug", { id: "cmd", name: "cmd", type: "user typed", bytes: Z("help"), sub: "code" });
+    a.row("bug", { id: "q", name: '"quit"', type: "literal", bytes: Z("quit"), sub: "code" });
+    a.t("cmd", 0, "cur"); a.t("q", 0, "cur");
+    a.v('strcmp(cmd, "quit")', -9, "int", "hl");
+    a.step(6, 'strcmp(cmd, "quit") is −9 for "help"', "<code>'h'</code> (104) − <code>'q'</code> (113) = −9. The strings differ, so the result is nonzero.", 1);
+    a.v("if (−9)", "true", "", "bad"); a.out("quit() called — the user typed help", "er");
+    a.step([6, 7], "Nonzero is true, so it quits",
+      "strcmp returns <b>0 when the strings are equal</b>, and 0 is false. This <code>if</code> quits on every command <i>except</i> \"quit\". Always compare the result with 0: <code>if (strcmp(cmd, \"quit\") == 0)</code>.", 1);
+    a.dropRegion("bug"); a.clearVars(); a.clearOut();
+    a.region("rod", ".rodata: string literals", "ro", "read-only");
+    a.row("rod", { id: "lit", name: '"hi"', type: "one copy", addr: ROD, bytes: Z("hi") });
+    a.region("st", "main's stack frame", "stack", "writable");
+    a.row("st", { id: "z", name: "z", type: "char[3]", addr: STK, bytes: Z("hi") });
+    a.pin("lit", 0, "x"); a.pin("lit", 0, "y"); a.pin("z", 0, "z");
+    a.v("x", hex(ROD), "char *", "hl"); a.v("y", hex(ROD), "char *", "hl"); a.v("z", hex(STK), "char[3]", "hl");
+    a.step(9, "Two literals, one copy",
+      "Identical literals may be stored once, so <code>x</code> and <code>y</code> hold the <b>same address</b>. <code>z</code> is a separate array on the stack with its own copy of the characters.", 2);
+    a.v("x == y", "1  (same address)", "", "bad"); a.v("x == z", "0  (different address)", "", "bad"); a.v("strcmp(x, z) == 0", "1  (same characters)", "", "ok");
+    a.step(10, "== compares addresses; strcmp compares characters",
+      "<code>x == y</code> is true only because the literals happened to share storage; <code>x == z</code> is false although the text is identical. It is the same trap as Java's <code>==</code> and the string pool. Compare contents with strcmp.", 2);
+    return a.steps;
+  }
+});
+
+/* ---- 4. atoi vs strtol (slide 9) ---- */
+SC.push({
+  id: "strtol", group: "String operations", label: "atoi vs strtol", slide: "slide 9",
+  title: "atoi forgives everything. strtol tells you what happened",
+  blurb: "strtol converts as many digits as it can and sets end to the first character it did not use. Three checks on end and errno tell you whether the whole string was a number.",
+  params: [{ k: "s", label: "s =", v: "12abc" }],
+  presets: [["42"], ["12abc"], ["abc"], [""], [" -7"], ["99999999999999999999"]],
+  hint: "Up to 22 characters. The quotes are not part of the string.",
+  java: ["int n = Integer.parseInt(s);", "// NumberFormatException if s is not a number"],
+  c: ["char *end;", "errno = 0;", "long v = strtol(s, &end, 10);", "if (end == s || *end != '\\0' || errno == ERANGE) {",
+      '    fprintf(stderr, "not a number: %s\\n", s);', "    return -1;", "}", "int n = atoi(s);          // for comparison"],
+  build(p) {
+    const a = rec();
+    const S = Z(p.s);
+    const MAX = 9223372036854775807n;
+    a.region("in", "The input", "stack", "");
+    a.row("in", { id: "s", name: "s", type: "char[" + S.length + "]", addr: STK, bytes: S, sub: "idx" });
+    a.pin("s", 0, "s");
+    a.v("errno", 0, "int"); a.v("end", "?", "char *"); a.v("v", "?", "long");
+    a.step([0, 1], 'Converting "' + esc(p.s) + '"',
+      "strtol will read as many digits as it can, then set <code>end</code> to point at the first character it did <b>not</b> use. <code>errno</code> is cleared first so an overflow can be detected.");
+    let i = 0;
+    while ([32, 9, 10, 11, 12, 13].includes(S[i])) {
+      a.mark("s", i, "p"); a.t("s", i, "cur");
+      a.step(2, "Skip leading white space", "strtol (and atoi) skip spaces before the number.");
+      i++;
+    }
+    let neg = false;
+    if (S[i] === 43 || S[i] === 45) {
+      neg = S[i] === 45;
+      a.mark("s", i, "p"); a.t("s", i, "cur");
+      a.step(2, "An optional sign", ch(S[i]) + " is allowed before the digits.");
+      i++;
+    }
+    const first = i;
+    let v = 0n, digits = 0, over = false;
+    while (S[i] >= 48 && S[i] <= 57) {
+      const d = S[i] - 48, prev = v;
+      v = v * 10n + BigInt(d); digits++;
+      if (!over && v > MAX + (neg ? 1n : 0n)) over = true;
+      a.mark("s", i, "p"); a.t("s", range(first, i), "seen"); a.t("s", i, "cur");
+      if (over) {
+        a.v("v", neg ? "LONG_MIN" : "LONG_MAX", "long", "hl");
+        a.step(2, ch(S[i]) + " is a digit, but v no longer fits",
+          "The value is now larger than the biggest <code>long</code> (9223372036854775807). strtol keeps consuming digits, but it will return " + (neg ? "LONG_MIN" : "LONG_MAX") + " and set <code>errno</code> to <code>ERANGE</code>.");
+      } else {
+        a.v("v", (neg ? "−" : "") + v.toString(), "long", "hl");
+        a.step(2, ch(S[i]) + " is a digit", "v = " + prev + " × 10 + " + d + " = <b>" + v + "</b>" + (neg ? " (negated at the end)" : "") + ".");
+      }
+      i++;
+    }
+    const endIdx = digits ? i : 0;
+    a.pin("s", endIdx, "end"); a.t("s", range(first, i), "seen"); a.t("s", endIdx, "focus");
+    if (over) a.v("errno", "ERANGE", "int", "bad");
+    let ret;
+    if (!digits) { ret = 0n; a.v("v", 0, "long", "hl"); }
+    else if (over) ret = neg ? -MAX - 1n : MAX;
+    else ret = neg ? -v : v;
+    a.v("end", digits ? "&s[" + endIdx + "]" : "s  (nothing used)", "char *", "hl");
+    let title, text;
+    if (!digits) {
+      title = "No digits at all";
+      text = "There was nothing to convert, so strtol returns 0 and sets <code>end</code> back to <code>s</code> itself, even past any spaces or sign it looked at.";
+    } else if (S[i] === 0) {
+      title = "The terminator: stop";
+      text = "strtol used every character. <code>end</code> points at the <code>'\\0'</code>.";
+    } else {
+      title = ch(S[i]) + " is not a digit: stop";
+      text = "strtol stops at <code>s[" + i + "]</code> and sets <code>end</code> there. It does not complain: it returns what it has and lets you inspect <code>end</code>.";
+    }
+    a.step(2, title, text);
+    const c1 = digits === 0, c2 = S[endIdx] !== 0, c3 = over;
+    a.v("end == s", c1 ? "true" : "false", "nothing used?", c1 ? "bad" : "ok");
+    a.v("*end != '\\0'", c2 ? "true" : "false", "junk after?", c2 ? "bad" : "ok");
+    a.v("errno == ERANGE", c3 ? "true" : "false", "too big?", c3 ? "bad" : "ok");
+    const shown = ret < 0n ? "−" + (-ret).toString() : ret.toString();
+    if (c1 || c2 || c3) {
+      a.out("not a number: " + p.s, "er");
+      const why = [c1 && "no digits were used", c2 && "there are characters after the number", c3 && "the value is out of range"].filter(Boolean).join(", and ");
+      a.step([3, 4, 5], "Rejected", "The check fails because " + why + ". Each test catches a different failure, and you need all three.");
+    } else {
+      a.out("v = " + shown);
+      a.step(3, "Accepted: v = " + shown, "Something was used, nothing was left over, and it fit. All three checks pass.");
+    }
+    let atoiV, atoiNote = "";
+    if (!digits) atoiV = 0;
+    else { atoiV = Number(BigInt.asIntN(32, ret)); if (over || ret > 2147483647n || ret < -2147483648n) atoiNote = " (out of int range: undefined behavior)"; }
+    a.v("atoi(s)", String(atoiV).replace("-", "−") + atoiNote, "int", "hl");
+    const javaOK = /^[+-]?\d+$/.test(p.s) && BigInt(p.s) <= 2147483647n && BigInt(p.s) >= -2147483648n;
+    a.v("Integer.parseInt(s)", javaOK ? String(BigInt(p.s)).replace("-", "−") : "throws NumberFormatException", "Java", javaOK ? "ok" : "bad");
+    a.step(7, "atoi just guesses",
+      "atoi gives <b>" + String(atoiV).replace("-", "−") + "</b> with no way to report failure: 0 means both \"the input was 0\" and \"the input was not a number\"." +
+      (javaOK ? "" : " Java's <code>parseInt</code> refuses this input" + (/^\s/.test(p.s) ? " (it does not even skip leading spaces)" : "") + ", and you cannot ignore the exception without writing a <code>catch</code>."), [0, 1]);
+    return a.steps;
+  }
+});
+
+/* ---- 5. a char is a byte (slide 10) ---- */
+SC.push({
+  id: "bytes", group: "String operations", label: "A char is a byte", slide: "slide 10",
+  title: "A Java char is a character. A C char is a byte",
+  blurb: "In UTF-8, é is two bytes. strlen counts bytes, and working byte by byte can cut a character in half.",
+  java: ["char c = 'é';            // 16 bits", '"héllo".length()         // 5'],
+  c: ['char s[] = "héllo";', "strlen(s)", "reverse(s);              // swap bytes end to end", 'printf("%s\\n", s);', "int d = '7' - '0';"],
+  build() {
+    const a = rec();
+    a.region("jh", "Java: UTF-16", "java", "16-bit chars");
+    a.row("jh", { id: "j", name: '"héllo"', type: "5 chars", bytes: [0x68, 0xe9, 0x6c, 0x6c, 0x6f], disp: ["h", "é", "l", "l", "o"], subs: ["0068", "00E9", "006C", "006C", "006F"] });
+    a.t("j", 1, "focus");
+    a.step(null, "In Java, é is one char",
+      "A Java <code>char</code> is 16 bits (UTF-16), so é is a single char (code 00E9) and <code>length()</code> is 5.", [0, 1]);
+    a.region("st", "C: the bytes", "stack", "UTF-8");
+    const S = Z("héllo");
+    a.row("st", { id: "s", name: "s", type: "char[" + S.length + "]", addr: STK, bytes: S, sub: "hex" });
+    a.mark("s", 1, "é"); a.mark("s", 2, "é"); a.t("s", [1, 2], "focus");
+    a.step(0, "In C, é is two bytes",
+      "Linux source files and terminals use UTF-8. ASCII letters are one byte each; é is the two bytes <code>C3 A9</code>. Neither byte is a character on its own, and <code>s</code> needs 7 bytes, not 6.");
+    a.t("s", range(0, 6), "sel"); a.v("strlen(s)", 6, "size_t", "hl");
+    a.step(1, "strlen counts bytes: 6", "strlen has no idea what an é is. It counts bytes up to the zero: 6, where Java said 5.");
+    const arr = S.slice();
+    for (let i = 0, j = 5; i < j; i++, j--) {
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+      a.put("s", 0, arr); a.t("s", [i, j], "cur");
+      a.step(2, "swap s[" + i + "] and s[" + j + "]", "A byte-by-byte reverse, the way you would reverse an ASCII string." + (i === 1 ? " This swap moves the <i>first</i> byte of é to the end." : ""));
+    }
+    a.t("s", [3, 4], "leak"); a.mark("s", 3, "A9"); a.mark("s", 4, "C3");
+    a.out("oll\uFFFD\uFFFDh");
+    a.step(3, "é has been cut in half",
+      "The two bytes of é are now in the wrong order. <code>A9 C3</code> is not valid UTF-8, so the terminal prints replacement characters. Reversing or truncating byte by byte can split a character. For this course, stay with ASCII.");
+    a.dropRegion("jh"); a.clearOut();
+    a.region("ar", "Characters are small integers", "plain", "numbers = byte values");
+    a.row("ar", { id: "d", name: "'7', '0'", type: "two chars", bytes: B("70"), sub: "code" });
+    a.v("'7' - '0'", 7, "int", "hl"); a.v("'a' + 1", "98 = 'b'", "int");
+    a.step(4, "A char is a small integer",
+      "<code>'7'</code> is 55 and <code>'0'</code> is 48, so <code>'7' − '0'</code> is 7, the digit's value, just as on the LC-3. Because <code>char</code> is signed on x86-64, the é bytes would be negative (0xC3 is −61): cast to <code>(unsigned char)</code> before calling <code>toupper</code> or <code>isdigit</code>.");
+    return a.steps;
+  }
+});
+
+/* ---- 6. three regions (slide 13, practice 1) ---- */
+SC.push({
+  id: "regions", group: "Strings on the heap", label: "Three regions", slide: "slide 13",
+  title: "Three declarations, three regions",
+  blurb: "Where a string's characters live depends on how it is declared: the stack, the heap, or read-only memory. Writing to the last one crashes. (Also practice 1 on slide 11.)",
+  c: ['char  a[] = "hi";         // a copy, on the stack', 'char *b   = "hi";         // points at a literal', 'char *c   = strdup("hi"); // a copy, on the heap',
+      "a[0] = 'H';", "c[0] = 'H';", "free(c);", "b[0] = 'H';", "", 'const char *d = "hi";', "d[0] = 'H';"],
+  build() {
+    const a = rec();
+    a.region("st", "Stack: main's frame", "stack", "writable · freed when main returns");
+    a.region("hp", "Heap", "heap", "writable · freed by you");
+    a.region("ro", ".rodata", "ro", "read-only · lives all program");
+    a.row("st", { id: "a", name: "a", type: "char[3]", addr: STK, bytes: Z("hi") });
+    a.pin("a", 0, "a");
+    a.step(0, "char a[] = \"hi\" is a copy on the stack", "Three bytes in <code>main</code>'s frame, initialized by copying <code>h i \\0</code>. They are <code>a</code>'s own.");
+    a.row("ro", { id: "lit", name: '"hi"', type: "literal", addr: ROD, bytes: Z("hi") });
+    a.row("st", { id: "b", name: "b", type: "char *", addr: STK + 8, bytes: le64(ROD), fmt: "hex" });
+    a.pin("lit", 0, "b"); a.v("b", hex(ROD), "char *", "hl");
+    a.step(1, "char *b = \"hi\" points at a literal",
+      "The characters stay where the compiler put them, in <code>.rodata</code>, a read-only part of the program. <code>b</code> is just 8 bytes holding their address.");
+    a.row("hp", { id: "h", name: "block", type: "malloc(3)", addr: HEAP, bytes: Z("hi") });
+    a.row("st", { id: "c", name: "c", type: "char *", addr: STK + 16, bytes: le64(HEAP), fmt: "hex" });
+    a.pin("h", 0, "c"); a.v("c", hex(HEAP), "char *", "hl");
+    a.step(2, "strdup makes a copy on the heap", "<code>strdup</code> is <code>malloc(strlen(s) + 1)</code> plus <code>strcpy</code>. The copy is writable, and it is yours to free.");
+    a.set("a", 0, 72); a.t("a", 0, "cur");
+    a.step(3, "a[0] = 'H' is fine", "The stack copy is writable.");
+    a.set("h", 0, 72); a.t("h", 0, "cur");
+    a.step(4, "c[0] = 'H' is fine", "The heap copy is writable too.");
+    a.rowCls("h", "freed"); a.put("h", 0, J(3)); a.v("c", hex(HEAP), "dangling", "bad");
+    a.step(5, "free(c) releases the heap copy", "Only the heap copy needs <code>free</code>. <code>a</code> is released when <code>main</code> returns; the literal lives as long as the program. <code>c</code> still holds the old address: do not use it again.");
+    a.t("lit", 0, "boom"); a.out("Segmentation fault (core dumped)", "er");
+    a.step(6, "b[0] = 'H' crashes",
+      "The literal's page is mapped read-only, so the hardware stops the write and the program is killed. It compiled without a warning, even with <code>-Wall</code>. Practice 1 on slide 11 is the same bug; the fix is <code>char s[] = \"cat\";</code>.");
+    a.clearOut(); a.out("$ gcc -Wall prog.c", "pr");
+    a.out("error: assignment of read-only location '*d'", "er");
+    a.step([8, 9], "const turns the crash into a compile error",
+      "Declare pointers to literals as <code>const char *</code>. The compiler then refuses the write instead of the hardware killing the program at run time.");
+    return a.steps;
+  }
+});
+
+/* ---- 7. concatenation (slide 14) ---- */
+SC.push({
+  id: "concat", group: "Strings on the heap", label: "Joining strings", slide: "slide 14",
+  title: "Joining strings: + versus a buffer you size",
+  blurb: "Java's + sizes the result for you. In C you count the bytes (the +1 for '\\0' included), allocate, and let snprintf stop at the end of the buffer.",
+  java: ['String full = first + " " + last;'],
+  c: ['const char *first = "Grace", *last = "Hopper";', "size_t n = strlen(first) + 1 + strlen(last) + 1;", "char *full = malloc(n);", "if (full == NULL) return -1;",
+      'snprintf(full, n, "%s %s", first, last);', "free(full);", "", "char small[8];", "int r = snprintf(small, sizeof small,", '                 "%s %s", first, last);', "",
+      "strcpy(small, first);", 'strcat(small, " ");', "strcat(small, last);"],
+  build() {
+    const a = rec();
+    a.step(null, "In Java, + does the sizing",
+      "<code>first + \" \" + last</code> builds a new String of exactly the right size, made for you. The next steps are the arithmetic Java hides.", 0);
+    a.region("ro", ".rodata", "ro", "read-only");
+    a.row("ro", { id: "f", name: "first", type: '"Grace"', addr: ROD, bytes: Z("Grace") });
+    a.row("ro", { id: "l", name: "last", type: '"Hopper"', addr: ROD + 6, bytes: Z("Hopper") });
+    a.step(0, "Two literals", "<code>first</code> and <code>last</code> point at read-only literals.");
+    a.t("f", range(0, 5), "sel"); a.t("l", range(0, 6), "sel");
+    a.v("strlen(first)", 5); a.v("space", 1); a.v("strlen(last)", 6); a.v("'\\0'", 1); a.v("n", 13, "size_t", "hl");
+    a.step(1, "n = 5 + 1 + 6 + 1 = 13", "One byte for the space, and one for the terminator. <b>Count the terminator</b>: forgetting the +1 is the most common off-by-one in C.");
+    a.region("hp", "Heap", "heap", "");
+    a.row("hp", { id: "full", name: "*full", type: "13 bytes", addr: HEAP, bytes: J(13) });
+    a.unv("strlen(first)", "space", "strlen(last)", "'\\0'");
+    a.pin("full", 0, "full"); a.v("full", hex(HEAP), "char *", "hl");
+    a.step(2, "malloc(13)", "Thirteen bytes from the heap. They are uninitialized: whatever was there before.");
+    a.step(3, "Check for NULL", "malloc can fail. Return an error rather than writing through a null pointer.");
+    a.put("full", 0, Z("Grace Hopper"));
+    a.step(4, "snprintf writes 12 characters and the '\\0'", "Exactly 13 bytes, and snprintf never writes more than <code>n</code>. The string fits perfectly.");
+    a.rowCls("full", "freed"); a.put("full", 0, J(13)); a.v("full", hex(HEAP), "dangling", "bad");
+    a.step(5, "free(full)", "Every string you allocate, you free. After this, <code>full</code> must not be used.");
+    a.dropRegion("hp"); a.unv("full", "n");
+    a.region("st", "Stack: main's frame", "stack", "");
+    a.row("st", { id: "sm", name: "small", type: "char[8]", addr: STK, bytes: J(13), size: 8, groups: [{ from: 0, to: 7, label: "small[8]" }, { from: 8, to: 12, label: "next in the frame" }] });
+    a.step(7, "char small[8]", "An 8-byte array on the stack. The dashed cells after it belong to something else in the frame.");
+    a.put("sm", 0, Z("Grace H")); a.t("sm", 7, "focus");
+    a.row("st", { id: "lost", name: "not written", type: "", bytes: B("opper"), k: "ghost", sub: "" });
+    a.v("r", 12, "int", "hl"); a.v("sizeof small", 8);
+    a.step([8, 9], "snprintf stops at the end: \"Grace H\"",
+      "snprintf writes 7 characters and the terminator, and drops the rest. It returns <b>12</b>, the length it <i>wanted</i>, so <code>r >= sizeof small</code> tells you it was truncated, and you can retry with a buffer of <code>r + 1</code>.");
+    a.dropRow("lost"); a.unv("r", "sizeof small");
+    a.put("sm", 0, Z("Grace Hopper")); a.k("sm", range(8, 13), "over");
+    a.group("sm", [{ from: 0, to: 7, label: "small[8]" }, { from: 8, to: 12, label: "overwritten!", bad: true }]);
+    a.out("==ERROR: AddressSanitizer: stack-buffer-overflow", "er");
+    a.step([11, 12, 13], "strcat does not know how big small is",
+      "strcpy and strcat copy until the source's <code>'\\0'</code>: 13 bytes into an 8-byte array. The last 5 land on whatever is next in the frame. That is lecture 19's buffer overflow, and it compiled without complaint.");
+    return a.steps;
+  }
+});
+
+/* ---- 8. StringBuilder by hand (slide 15) ---- */
+SC.push({
+  id: "builder", group: "Strings on the heap", label: "StringBuilder by hand", slide: "slide 15",
+  title: "StringBuilder, written by hand",
+  blurb: "A struct with buf, len and cap. When an append does not fit, double the capacity with realloc, which may move the block and leave old pointers dangling.",
+  c: ["typedef struct {", "    char *buf; size_t len, cap;", "} StrBuf;", "", "int sb_append(StrBuf *sb, const char *s) {", "    size_t n = strlen(s);",
+      "    if (sb->len + n + 1 > sb->cap) {", "        size_t cap = sb->cap ? sb->cap : 16;", "        while (sb->len + n + 1 > cap)",
+      "            cap *= 2;             // double", "        char *p = realloc(sb->buf, cap);", "        if (p == NULL) return -1;",
+      "        sb->buf = p;", "        sb->cap = cap;", "    }", "    memcpy(sb->buf + sb->len, s, n + 1);", "    sb->len += n;", "    return 0;", "}", "",
+      "StrBuf sb = {NULL, 0, 0};", 'sb_append(&sb, "Grace");', "char *first = sb.buf;", 'sb_append(&sb, " Brewster");', 'sb_append(&sb, " Murray");',
+      'sb_append(&sb, " Hopper");', 'printf("%s\\n", first);'],
+  build() {
+    const a = rec();
+    let buf = null, len = 0, cap = 0, rowId = null, moved = 0;
+    const OTHER = HEAP + 0x20, NEWB = HEAP + 0x50;
+    a.region("hp", "Heap", "heap", "");
+    a.row("hp", { id: "msg", name: "", type: "", sub: "", note: "(nothing allocated yet)", cls: "notes" });
+    a.v("sb.buf", "NULL", "char *"); a.v("sb.len", 0, "size_t"); a.v("sb.cap", 0, "size_t");
+    a.step(20, "An empty StrBuf", "No buffer yet. <code>len</code> is how much is there; <code>cap</code> is how much fits. Java's StringBuilder keeps the same two numbers.");
+    function append(s, line) {
+      const n = B(s).length, need = len + n + 1;
+      a.v("n", n, "size_t", "hl");
+      a.step([line, 5], 'append "' + esc(s) + '": n = ' + n, "First, how many characters are coming.");
+      if (need > cap) {
+        let nc = cap || 16; while (need > nc) nc *= 2;
+        a.step([line, 6], len + " + " + n + " + 1 = " + need + " > cap " + cap + ": it does not fit",
+          "The +1 is for the terminator, which must fit too.");
+        if (!buf) {
+          a.dropRow("msg");
+          a.row("hp", { id: "b1", name: "block", type: "16 bytes", addr: HEAP, bytes: J(16), wrap: 16 });
+          a.row("hp", { id: "oth", name: "", type: "", sub: "", note: "(another allocation, in use)", cls: "notes" });
+          rowId = "b1"; buf = HEAP;
+          a.v("p", hex(HEAP), "char *", "hl");
+          a.step([line, 7, 10], "First append: start at 16", "<code>realloc(NULL, 16)</code> behaves like <code>malloc(16)</code>, so the first append needs no special case.");
+        } else {
+          a.row("hp", { id: "b2", name: "block", type: nc + " bytes", addr: NEWB, bytes: J(nc), wrap: 16 });
+          a.put("b2", 0, a.R(rowId).cells.slice(0, len + 1).map((c) => c.b));
+          a.rowCls(rowId, "freed"); a.put(rowId, 0, J(8)); a.note(rowId, "freed by realloc");
+          a.unpin("end"); a.pin("b2", len, "end");
+          rowId = "b2"; buf = NEWB; moved++;
+          a.v("p", hex(NEWB), "char *", "hl");
+          a.v("first", hex(HEAP), "dangling!", "bad");
+          a.step([line, 7, 8, 9, 10], "Double to " + nc + ": realloc moves the block",
+            "The bytes right after the old block are in use, so realloc cannot grow it in place. It allocates " + nc + " new bytes, copies the " + (len + 1) +
+            " that were there, and <b>frees the old block</b> (glibc reuses its first bytes for bookkeeping). Any pointer into the old block now dangles, including <code>first</code>.");
+        }
+        cap = nc;
+        a.v("sb.buf", hex(buf), "char *", "hl"); a.v("sb.cap", cap, "size_t", "hl"); a.unv("p");
+        a.step([line, 11, 12, 13], "Check, then update sb",
+          "The result goes into <code>p</code> first: if realloc fails it returns NULL and leaves the old block alone. Assigning straight to <code>sb->buf</code> would leak it.");
+      } else {
+        a.step([line, 6], len + " + " + n + " + 1 = " + need + " ≤ cap " + cap + ": it fits", "No allocation needed. Appends are cheap until the buffer is full.");
+      }
+      a.put(rowId, len, Z(s)); a.t(rowId, range(len, len + n + 1), "cur");
+      len += n;
+      a.pin(rowId, len, "end"); a.v("sb.len", len, "size_t", "hl"); a.unv("n");
+      a.step([line, 15, 16], "memcpy " + (n + 1) + " bytes; len = " + len,
+        "Copying <code>n + 1</code> bytes brings the terminator along, overwriting the old one. <code>len</code> now points at the new <code>'\\0'</code>.");
+    }
+    append("Grace", 21);
+    a.pin("b1", 0, "first"); a.v("first", hex(HEAP), "char *", "hl");
+    a.step(22, "char *first = sb.buf", "A pointer into the buffer. Fine for now.");
+    append(" Brewster", 23);
+    append(" Murray", 24);
+    append(" Hopper", 25);
+    a.out("==ERROR: AddressSanitizer: heap-use-after-free", "er");
+    a.step(26, "first points into freed memory",
+      "<code>first</code> was taken before the block moved, so it points into the freed 16 bytes. Without the sanitizer this prints garbage or crashes. <b>realloc may move the block: never keep a pointer into the old buffer across an append.</b>");
+    a.clearOut();
+    a.v("allocations for 290 chars", "16 → 32 → 64 → 128 → 256 → 512", "measured", "hl");
+    a.step(null, "Doubling keeps appends cheap",
+      "Appending <code>\"0,\"</code> through <code>\"99,\"</code> (290 characters) took only 6 allocations. Java's StringBuilder does the same, starting at 16 and growing to 2 × capacity + 2.");
+    return a.steps;
+  }
+});
+
+/* ---- 9. bugs (slides 17-18) ---- */
+SC.push({
+  id: "bugs", group: "Bugs only C strings have", label: "Four ways to get it wrong", slide: "slides 17–18",
+  title: "Every one compiles. Most compile without a warning",
+  blurb: "No room for the terminator, a strncpy that does not terminate, unbounded input, and the bounded versions that fix them. (Writing to a literal is in the Three regions walk-through.)",
+  c: ['char word[5] = "hello";', "size_t n = strlen(word);", "", "char buf[4];", 'strncpy(buf, "hello", sizeof buf);', 'printf("%s\\n", buf);', "",
+      "char name[8];  int age = 19;", 'scanf("%s", name);     // user types Alexandria', 'scanf("%7s", name);    // the fix', "",
+      'snprintf(buf, sizeof buf, "%s", "hello");'],
+  build() {
+    const a = rec();
+    a.region("st", "Stack: main's frame", "stack", "dashed = past the end of the array");
+    a.row("st", { id: "w", name: "word", type: "char[5]", addr: STK, bytes: B("hello").concat([0x78, 0x79, 0x01, 0x00]), size: 5,
+      groups: [{ from: 0, to: 4, label: "word[5]" }, { from: 5, to: 8, label: "whatever is next" }] });
+    a.t("w", 4, "focus");
+    a.step(0, "No room for the terminator",
+      'Five letters into five bytes. This is <b>legal C</b>: the <code>\'\\0\'</code> is silently dropped, with no warning even under <code>-Wall -Wextra</code>. <code>word</code> is an array of char, but not a string.');
+    a.t("w", range(0, 5), "seen"); a.t("w", range(5, 8), "leak"); a.t("w", 8, "focus"); a.mark("w", 8, "stop");
+    a.v("n", 8, "size_t", "bad");
+    a.step(1, "strlen reads past the end",
+      "strlen keeps walking until it happens to find a zero, three bytes into someone else's memory. Here it returns 8; on another run, anything. Anything that later uses <code>word</code> as a string has the same problem.");
+    a.unv("n");
+    a.row("st", { id: "bf", name: "buf", type: "char[4]", addr: STK + 0x10, bytes: J(4).concat([0x7e, 0x51, 0x00]), size: 4,
+      groups: [{ from: 0, to: 3, label: "buf[4]" }, { from: 4, to: 6, label: "next" }] });
+    a.step(3, "char buf[4]", "Four uninitialized bytes.");
+    a.put("bf", 0, B("hell")); a.t("bf", range(0, 4), "cur");
+    a.step(4, "strncpy copies \"hell\" and stops",
+      "strncpy copies at most 4 bytes. The source did not fit, so it stops after <code>hell</code> <b>with no <code>'\\0'</code></b>. strncpy only terminates when the source fits. It is not a safe strcpy.");
+    a.t("bf", range(0, 4), "seen"); a.t("bf", [4, 5], "leak"); a.t("bf", 6, "focus");
+    a.out("hell~Q");
+    a.step(5, "printf prints \"hell\" and then garbage", "printf's <code>%s</code> also walks to a zero, so it prints whatever follows <code>buf</code> in memory.");
+    a.clearOut();
+    a.row("st", { id: "nm", name: "name", type: "char[8]", addr: STK + 0x20, bytes: J(8).concat([0x13, 0, 0, 0]), size: 8,
+      groups: [{ from: 0, to: 7, label: "name[8]" }, { from: 8, to: 11, label: "int age = 19" }] });
+    a.disp("nm", 8, "13"); a.disp("nm", 9, "00"); a.disp("nm", 10, "00"); a.disp("nm", 11, "00");
+    a.v("age", 19, "int");
+    a.step(7, "char name[8] next to int age", "Room for 7 characters and the terminator. <code>age</code> happens to be stored right after it (its 4 bytes, low byte first: 19 = 0x13).");
+    a.put("nm", 0, Z("Alexandria")); a.k("nm", [8, 9, 10], "over");
+    a.group("nm", [{ from: 0, to: 7, label: "name[8]" }, { from: 8, to: 11, label: "age: overwritten!", bad: true }]);
+    a.disp("nm", 11, "00");
+    a.v("age", (0x61 << 8) + 0x69, "int — corrupted", "bad");
+    a.step(8, 'scanf("%s") writes all 11 bytes',
+      "<code>%s</code> has no idea how big <code>name</code> is. <code>Alexandria</code> is 10 characters plus <code>'\\0'</code>: 3 bytes too many. They land on <code>age</code>, which is now 24937 (bytes 69 61 00 00). Nothing crashed, nothing warned.");
+    a.put("nm", 0, Z("Alexand")); a.put("nm", 8, [0x13, 0, 0, 0]); a.k("nm", range(0, 12), "");
+    a.disp("nm", 8, "13"); a.disp("nm", 9, "00"); a.disp("nm", 10, "00"); a.disp("nm", 11, "00");
+    a.group("nm", [{ from: 0, to: 7, label: "name[8]" }, { from: 8, to: 11, label: "int age = 19" }]);
+    a.t("nm", 7, "focus"); a.v("age", 19, "int", "ok");
+    a.step(9, 'scanf("%7s") bounds the write',
+      "A field width of 7 (one less than the array) stops after 7 characters and always adds the terminator. <code>ria</code> stays in the input for the next read. Or read the whole line with <code>fgets(name, sizeof name, stdin)</code>.");
+    a.put("bf", 0, Z("hel")); a.t("bf", range(0, 4), "cur"); a.t("bf", 3, "focus");
+    a.out("hel");
+    a.step(11, "The safe copy: snprintf",
+      "<code>snprintf(buf, sizeof buf, \"%s\", src)</code> stops at the end of <code>buf</code> and <b>always</b> terminates: truncated, but a valid string. Remember <code>sizeof buf</code> only works where <code>buf</code> is an array. Once passed to a function it is a pointer, so pass the size along with it.");
+    return a.steps;
+  }
+});
+
+/* ---- 10. format strings (slide 20) ---- */
+SC.push({
+  id: "format", group: "Strings and security", label: "Format strings", slide: "slide 20",
+  title: "Never let input be the format",
+  blurb: "printf treats its first argument as instructions. If that argument is the user's input, the user gets to give printf instructions.",
+  java: ['System.out.printf("%s%n", name);  // data only'],
+  c: ["int main(int argc, char *argv[]) {", "    char *name = argv[1];", "    printf(name);             // WRONG", '    printf("%s\\n", name);     // right', "}"],
+  build() {
+    const a = rec();
+    a.region("in", "argv[1]: the user's input", "stack", "");
+    a.row("in", { id: "f", name: "name", type: "char *", bytes: Z("Ada") });
+    a.out("$ ./greet 'Ada'", "pr"); a.out("Ada");
+    a.step([1, 2], "An ordinary name works",
+      "<code>printf(name)</code> prints <code>Ada</code>. It has no <code>%</code> in it, so printf just copies the characters. That is why this bug survives testing.");
+    a.clearOut();
+    a.dropRow("f");
+    a.row("in", { id: "f", name: "name", type: "char *", bytes: Z("%p %p %p") });
+    a.region("rg", "Argument registers printf reads (x86-64)", "regs", "");
+    a.row("rg", { id: "rdi", name: "rdi", type: "1st arg", sub: "", note: "the format: name", cls: "notes" });
+    a.row("rg", { id: "rsi", name: "rsi", type: "2nd arg", sub: "", note: "0x7ffffffc5c48  (left over: never passed)", cls: "notes" });
+    a.row("rg", { id: "rdx", name: "rdx", type: "3rd arg", sub: "", note: "0x7ffffffc5c60  (left over: never passed)", cls: "notes" });
+    a.row("rg", { id: "rcx", name: "rcx", type: "4th arg", sub: "", note: "0x555555557db8  (left over: never passed)", cls: "notes" });
+    a.rowCls("rdi", "notes hlrow");
+    a.out("$ ./greet '%p %p %p'", "pr"); a.out("");
+    a.step(2, "Now the user types %p %p %p",
+      "printf receives one argument: the format, in <code>rdi</code>. The format says three more arguments follow. The registers where they <i>would</i> be still hold whatever earlier code left there.");
+    a.rowCls("rdi", "notes");
+    const vals = ["0x7ffffffc5c48", "0x7ffffffc5c60", "0x555555557db8"], regs = ["rsi", "rdx", "rcx"];
+    for (let k = 0; k < 3; k++) {
+      const at = k * 3;
+      a.mark("f", at, "fmt"); a.t("f", range(0, at), "seen"); a.t("f", [at, at + 1], "cur");
+      a.rowCls(regs[k], "notes hlrow");
+      a.outAdd((k ? " " : "") + vals[k]);
+      a.step(2, "%p: print the next argument as an address",
+        "printf fetches \"the next argument\" from <code>" + regs[k] + "</code>, which nobody passed, and prints it: " +
+        (k === 2 ? "an address in the program's code. " : "an address on the stack. ") + (k === 2 ? "Three addresses from the program's own memory, handed to a stranger." : ""));
+      a.rowCls(regs[k], "notes");
+    }
+    a.clearOut();
+    a.region("ro", ".rodata", "ro", "");
+    a.row("ro", { id: "lit", name: '"%s\\n"', type: "your literal", addr: ROD, bytes: Z("%s\n") });
+    a.note("rdi", 'the format: "%s\\n", a literal you wrote'); a.note("rsi", "name: the user's text, as data");
+    a.note("rdx", "(not used)"); a.note("rcx", "(not used)");
+    a.rowCls("rsi", "notes hlrow");
+    a.out("$ ./greet '%p %p %p'", "pr"); a.out("%p %p %p");
+    a.step(3, "printf(\"%s\\n\", name) treats input as data",
+      "Now the format is a literal you wrote, and <code>name</code> is the argument <code>%s</code> consumes. A <code>%</code> inside it is just a character to print. This restores the separation Java always has.");
+    a.rowCls("rsi", "notes");
+    a.clearOut(); a.out("$ gcc greet.c", "pr");
+    a.out("warning: format not a string literal and no format arguments [-Wformat-security]", "er");
+    a.step(2, "Why it matters",
+      "Leaked addresses undo the address randomization from lecture 21, and other directives can do worse than read. gcc on Ubuntu warns about it by default. The rule is one line long: <b>the first argument to printf is always a string literal you wrote.</b>");
+    return a.steps;
+  }
+});
+
+/* ---- 11. over-read (slide 21) ---- */
+SC.push({
+  id: "overread", group: "Strings and security", label: "Over-read", slide: "slide 21",
+  title: "A missing terminator leaks whatever comes next",
+  blurb: "name has no '\\0', so printf keeps reading into the password stored next to it. An over-read does not crash; it quietly hands out data.",
+  c: ["struct user {", "    char name[4];", "    char password[12];", "};", "struct user u;", 'strcpy(u.password, "hunter2");', 'strncpy(u.name, "Adam", sizeof u.name);   // no \'\\0\'',
+      'printf("Hello, %s\\n", u.name);'],
+  build() {
+    const a = rec();
+    const G = [{ from: 0, to: 3, label: "name[4]" }, { from: 4, to: 15, label: "password[12]" }];
+    a.region("st", "Stack: main's frame", "stack", "");
+    a.row("st", { id: "u", name: "u", type: "struct user", addr: STK, bytes: J(16), groups: G });
+    a.step(4, "struct user u", "16 bytes: <code>name</code> at offsets 0–3, <code>password</code> right after it at 4–15. No padding, because every member is a char.");
+    a.put("u", 4, Z("hunter2")); a.t("u", range(4, 12), "cur");
+    a.step(5, "The password is stored", "<code>hunter2</code> and its terminator. Bytes 12–15 were never written.");
+    a.put("u", 0, B("Adam")); a.t("u", range(0, 4), "cur");
+    a.step(6, "strncpy fills name exactly", "Four letters into four bytes: no room for the terminator, so strncpy leaves none. gcc warns under <code>-Wall</code>: \"output truncated before terminating nul\".");
+    a.mark("u", 0, "%s"); a.t("u", range(0, 4), "seen");
+    a.out("Hello, Adam");
+    a.step(7, "printf reads name…", "<code>%s</code> prints bytes until it finds a zero. The four bytes of <code>name</code> are not followed by one…");
+    a.t("u", range(0, 4), "seen"); a.t("u", range(4, 11), "leak"); a.t("u", 11, "focus"); a.mark("u", 11, "stop");
+    a.group("u", [{ from: 0, to: 3, label: "name[4]" }, { from: 4, to: 15, label: "password[12]: leaked", bad: true }]);
+    a.clearOut(); a.out("Hello, Adamhunter2");
+    a.step(7, "…straight into the password",
+      "printf keeps reading into <code>password</code> and stops at its terminator. Nothing crashed and nothing was corrupted, so nothing looks wrong, yet the password was just printed. AddressSanitizer does not catch this one: the read stays inside the struct.");
+    a.step(null, "Heartbleed, 2014",
+      "OpenSSL copied as many bytes as a request <i>claimed</i> to contain, without checking the claim against the real data. Servers sent back up to 64&nbsp;KB of their own memory: keys, passwords, other users' data. Same mistake, at scale. Java checks every index, which is why this class of bug does not exist there.");
+    return a.steps;
+  }
+});
+
+/* ===================== UI ===================== */
+if (typeof document !== "undefined") (function () {
+  const $ = (id) => document.getElementById(id);
+  let cur = 0, steps = [], si = 0, timer = null, params = {};
+  let prevMap = new Map();
+
+  function hiCode(line) {
+    let s = line.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    let code = s, cm = "";
+    const k = s.indexOf("//");
+    if (k >= 0) { code = s.slice(0, k); cm = s.slice(k); }
+    code = code.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(char|int|long|size_t|const|for|if|while|return|struct|typedef|unsigned|sizeof|String|NULL)\b/g,
+      (m, str, kw) => str ? '<span class="str">' + str + "</span>" : '<span class="kw">' + kw + "</span>");
+    return code + (cm ? '<span class="cm">' + cm + "</span>" : "");
+  }
+
+  function buildTabs() {
+    const groups = [];
+    SC.forEach((sc, i) => {
+      let g = groups.find((x) => x.name === sc.group);
+      if (!g) groups.push((g = { name: sc.group, items: [] }));
+      g.items.push(i);
+    });
+    $("tabs").innerHTML = groups.map((g) =>
+      '<div class="tg"><span class="tgl">' + esc(g.name) + '</span><div class="tgb">' +
+      g.items.map((i) => '<button class="tab" role="tab" data-i="' + i + '" id="tab-' + SC[i].id + '">' + esc(SC[i].label) + "<small>" + esc(SC[i].slide.replace("slides ", "").replace("slide ", "")) + "</small></button>").join("") +
+      "</div></div>").join("");
+    $("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) load(+b.dataset.i); });
+  }
+
+  function load(i, keep) {
+    stop();
+    cur = i;
+    const sc = SC[i];
+    if (!keep) params = Object.fromEntries((sc.params || []).map((p) => [p.k, p.v]));
+    steps = sc.build(params);
+    si = 0; prevMap = new Map();
+    document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.i === i)));
+    try { history.replaceState(null, "", "#" + sc.id); } catch (e) {}
+    $("scTitle").innerHTML = esc(sc.title) + '<span class="sl">' + esc(sc.slide) + "</span>";
+    $("scBlurb").textContent = sc.blurb;
+    // params
+    const pp = $("paramPanel");
+    if (sc.params) {
+      pp.classList.remove("hidden");
+      $("params").innerHTML = sc.params.map((p) =>
+        '<label>' + esc(p.label) + ' "<input data-k="' + p.k + '" maxlength="' + (sc.id === "strtol" ? 22 : 12) + '" spellcheck="false" value="' + esc(params[p.k]) + '">"</label>').join(" ") +
+        ' <button class="btn primary sm" id="runBtn">Run</button>';
+      $("presets").innerHTML = (sc.presets || []).map((pr, j) =>
+        '<button class="btn sm mono" data-j="' + j + '">' + pr.map((x) => '"' + esc(x) + '"').join(" vs ") + "</button>").join("");
+      $("paramHint").textContent = sc.hint || "";
+      const run = () => { document.querySelectorAll("#params input").forEach((inp) => (params[inp.dataset.k] = inp.value)); load(cur, true); };
+      $("runBtn").onclick = run;
+      document.querySelectorAll("#params input").forEach((inp) => inp.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); }));
+      $("presets").onclick = (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        const pr = sc.presets[+b.dataset.j];
+        sc.params.forEach((p, j) => (params[p.k] = pr[j]));
+        load(cur, true);
+      };
+    } else pp.classList.add("hidden");
+    // code
+    let html = "";
+    if (sc.java) html += '<p class="lang j">Java</p><div class="code" id="codeJ">' + sc.java.map((l) => '<div class="ln">' + (hiCode(l) || " ") + "</div>").join("") + "</div>";
+    html += (sc.java ? '<p class="lang">C</p>' : '<p class="lang">C</p>') + '<div class="code" id="codeC">' + sc.c.map((l) => '<div class="ln">' + (hiCode(l) || " ") + "</div>").join("") + "</div>";
+    $("codeWrap").innerHTML = html;
+    render(false);
+  }
+
+  function cellDisp(row, c) {
+    if (c.d != null) return c.d;
+    const b = c.b;
+    if (b == null) return "?";
+    if (row.fmt === "hex") return h2(b);
+    if (b === 0) return "\\0";
+    if (b === 10) return "\\n";
+    if (b === 32) return "␣";
+    if (b > 32 && b < 127) return String.fromCharCode(b);
+    return h2(b);
+  }
+  function cellSub(row, c, i) {
+    if (c.s != null) return c.s;
+    if (row.sub === "idx") return String(i);
+    if (row.sub === "code") return c.b == null ? "" : String(c.b);
+    if (row.sub === "hex") return c.b == null ? "" : h2(c.b);
+    return "";
+  }
+
+  function renderRow(row, reg, flash, newMap) {
+    const lab = '<div class="mlab"><span class="mn">' + esc(row.name) + "</span>" + (row.type ? '<span class="mt">' + esc(row.type) + "</span>" : "") +
+      (row.addr ? '<span class="ma">' + row.addr + "</span>" : "") + "</div>";
+    let body = "";
+    if (row.cells.length) {
+      const n = row.wrap ? Math.min(row.wrap, row.cells.length) : row.cells.length;
+      const marks = {};
+      row.pins.forEach(([i, l]) => (marks[i] = marks[i] || []).push('<span class="pm pin">' + esc(l) + "</span>"));
+      row.tm.forEach(([i, l]) => (marks[i] = marks[i] || []).push('<span class="pm">' + esc(l) + "</span>"));
+      body += '<div class="cells" style="--n:' + n + '">';
+      row.cells.forEach((c, i) => {
+        const d = cellDisp(row, c);
+        const key = reg.id + "/" + row.id + "/" + i;
+        newMap.set(key, d + "|" + c.k);
+        const changed = flash && prevMap.has(key) && prevMap.get(key) !== d + "|" + c.k;
+        const cls = ["cell", c.k, c.t,
+          c.b == null && c.d == null ? "junk" : "",
+          c.b === 0 && c.d == null && row.fmt !== "hex" ? "nul" : "",
+          d.length > 1 && d !== "\\0" && d !== "\\n" ? "hx" : "",
+          changed ? "chg" : ""].filter(Boolean).join(" ");
+        body += '<div class="cw' + (i >= row.size ? " bey" : "") + '"><div class="mk">' + (marks[i] || []).join("") + '</div><div class="' + cls + '">' + esc(d) +
+          '</div><div class="sb">' + esc(cellSub(row, c, i)) + "</div></div>";
+      });
+      if (row.groups && !row.wrap) row.groups.forEach((g) => {
+        body += '<div class="grp' + (g.bad ? " bad" : "") + '" style="grid-column:' + (g.from + 1) + " / " + (g.to + 2) + '">' + esc(g.label) + "</div>";
+      });
+      body += "</div>";
+    }
+    if (row.note) body += '<div class="mnote">' + row.note + "</div>";
+    return '<div class="mrow ' + (row.cls || "") + '">' + lab + "<div>" + body + "</div></div>";
+  }
+
+  function render(flash) {
+    const st = steps[si];
+    document.querySelectorAll("#codeC .ln").forEach((el, i) => el.classList.toggle("focus", st.cl.includes(i)));
+    document.querySelectorAll("#codeJ .ln").forEach((el, i) => el.classList.toggle("focus", st.jl.includes(i)));
+    const newMap = new Map();
+    $("mem").innerHTML = st.regions.length ? st.regions.map((reg) =>
+      '<section class="reg k-' + reg.kind + '"><div class="rh"><span>' + esc(reg.name) + '</span><span class="rt">' + esc(reg.tag) + "</span></div>" +
+      reg.rows.map((r) => renderRow(r, reg, flash, newMap)).join("") + "</section>").join("")
+      : '<p class="hint">No C memory yet: this step is about the Java side.</p>';
+    prevMap = newMap;
+    $("vars").innerHTML = st.vars.map((v) =>
+      '<div class="var ' + v.cls + '"><span class="vn">' + esc(v.n) + '</span><span class="vv">' + esc(v.v) + "</span>" + (v.type ? '<span class="vt">' + esc(v.type) + "</span>" : "") + "</div>").join("");
+    const out = $("out");
+    if (st.out.length) {
+      out.classList.remove("hidden");
+      out.innerHTML = st.out.map((o) => '<div class="' + o.cls + '">' + (esc(o.t) || "&nbsp;") + "</div>").join("");
+    } else out.classList.add("hidden");
+    $("count").textContent = "Step " + (si + 1) + " of " + steps.length;
+    $("ntitle").innerHTML = st.title;
+    $("nmsg").innerHTML = st.text;
+    $("backBtn").disabled = si === 0;
+    $("stepBtn").disabled = si === steps.length - 1;
+    $("playBtn").textContent = timer ? "❚❚ Pause" : si === steps.length - 1 ? "↺ Replay" : "▶ Play";
+  }
+
+  function go(n) { const t = Math.max(0, Math.min(steps.length - 1, n)); const fwd = t === si + 1; si = t; render(fwd); }
+  function stop() { if (timer) { clearTimeout(timer); timer = null; } }
+  function tick() {
+    if (si >= steps.length - 1) { stop(); render(false); return; }
+    go(si + 1);
+    timer = setTimeout(tick, 2600 / +$("speed").value);
+    $("playBtn").textContent = "❚❚ Pause";
+  }
+  function play() {
+    if (timer) { stop(); render(false); return; }
+    if (si >= steps.length - 1) { si = 0; render(false); }
+    timer = setTimeout(tick, 900 / +$("speed").value);
+    render(false);
+  }
+
+  $("resetBtn").onclick = () => { stop(); go(0); };
+  $("backBtn").onclick = () => { stop(); go(si - 1); };
+  $("stepBtn").onclick = () => { stop(); go(si + 1); };
+  $("playBtn").onclick = play;
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight") { stop(); go(si + 1); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { stop(); go(si - 1); e.preventDefault(); }
+    else if (e.key === " ") { if (e.target.closest("button")) return; play(); e.preventDefault(); }
+    else if (e.key === "r" || e.key === "R") { stop(); go(0); }
+  });
+  window.addEventListener("hashchange", () => { const i = SC.findIndex((s) => "#" + s.id === location.hash); if (i >= 0 && i !== cur) load(i); });
+
+  buildTabs();
+  let start = 0;
+  try { const i = SC.findIndex((s) => "#" + s.id === location.hash); if (i >= 0) start = i; } catch (e) {}
+  load(start);
+})();
+</script>
+</body>
+</html>
