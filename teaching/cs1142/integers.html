@@ -1,0 +1,1132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integers, Bit by Bit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Lecture 24 walk-throughs: code on the left, the bits on the right, narration + step controls underneath */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --ink: #18202c; --muted: #586274; --line: #d6dce5; --empty: #eaeef3;
+  --accent: #d6455d; --ok: #1f8a5a; --ok-soft: #d9f2e6; --bad: #c9334c; --bad-soft: #fbe1e5; --bad-ink: #ffffff;
+  --focus-line: #fff4d6; --warn: #b7791f; --warn-soft: #fdf0d5;
+  --cell: #f7f9fc; --sel: #dbe9fb; --sel-ink: #0d3a6e; --nul: #3a4558; --nul-ink: #ffffff;
+  --pad-a: #e2e6ec; --pad-b: #f7f8fa;
+  --t-stack: #3c7dd9; --t-heap: #1f8a5a; --t-ro: #b7791f; --t-java: #7a5cd6; --t-plain: #586274;
+  --ro-cell: #fbf3e2; --java-cell: #f1edfc; --heap-cell: #edf7f1;
+  --term-bg: #18202c; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a; --panel: #171c25; --ink: #e5e9f0; --muted: #9aa4b5; --line: #2b3342; --empty: #1e2430;
+    --accent: #ff6b81; --ok: #4cc98f; --ok-soft: #143222; --bad: #ff6b81; --bad-soft: #3a1820; --bad-ink: #0f131a;
+    --focus-line: #2c2a1c; --warn: #e0a84a; --warn-soft: #33290f;
+    --cell: #1e2430; --sel: #1a3150; --sel-ink: #cfe2ff; --nul: #8691a5; --nul-ink: #0f131a;
+    --pad-a: #262d3a; --pad-b: #1b212b;
+    --t-stack: #6fa6f0; --t-heap: #4cc98f; --t-ro: #e0a84a; --t-java: #a891ec; --t-plain: #9aa4b5;
+    --ro-cell: #2a2416; --java-cell: #231d38; --heap-cell: #15291f;
+    --term-bg: #0a0d12; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f131a; --panel: #171c25; --ink: #e5e9f0; --muted: #9aa4b5; --line: #2b3342; --empty: #1e2430;
+  --accent: #ff6b81; --ok: #4cc98f; --ok-soft: #143222; --bad: #ff6b81; --bad-soft: #3a1820; --bad-ink: #0f131a;
+  --focus-line: #2c2a1c; --warn: #e0a84a; --warn-soft: #33290f;
+  --cell: #1e2430; --sel: #1a3150; --sel-ink: #cfe2ff; --nul: #8691a5; --nul-ink: #0f131a;
+  --pad-a: #262d3a; --pad-b: #1b212b;
+  --t-stack: #6fa6f0; --t-heap: #4cc98f; --t-ro: #e0a84a; --t-java: #a891ec; --t-plain: #9aa4b5;
+  --ro-cell: #2a2416; --java-cell: #231d38; --heap-cell: #15291f;
+  --term-bg: #0a0d12; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font-sans); }
+.wrap {
+  max-width: 1320px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+header h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 80ch; }
+code, .mono { font-family: var(--font-mono); }
+
+/* tabs, grouped by lecture section */
+.tabs { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.tg { display: flex; flex-direction: column; gap: 4px; }
+.tgl { font: 600 .68rem var(--font-sans); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.tgb { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: 500 .9rem var(--font-sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab small { opacity: .6; margin-left: 6px; font-family: var(--font-mono); font-size: .72rem; }
+
+.schead h2 { margin: 0; font-size: 1.3rem; }
+.schead h2 .sl { font: 500 .8rem var(--font-mono); color: var(--muted); margin-left: 10px; vertical-align: 2px; }
+.schead p { margin: 2px 0 0; color: var(--muted); max-width: 90ch; }
+
+.main { display: grid; grid-template-columns: minmax(0, 500px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 980px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.panel h3.ph { margin: 0 0 8px; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+.left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.sec + .sec { margin-top: 16px; }
+
+/* code */
+.code { font: 500 .85rem/1.75 var(--font-mono); overflow-x: auto; white-space: pre; }
+.code .ln { padding: 0 8px; border-radius: 4px; min-height: 1.75em; }
+.code .ln.focus { background: var(--focus-line); box-shadow: inset 3px 0 0 var(--warn); }
+.code .cm { color: var(--muted); font-weight: 400; }
+.code .kw { font-weight: 600; }
+.code .str { color: var(--ok); }
+.lang { font: 600 .68rem var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 2px; }
+.lang.j { color: var(--t-java); }
+.code + .lang { margin-top: 12px; }
+
+/* params */
+.params { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font: 500 .92rem var(--font-mono); }
+.params input { font: 500 .92rem var(--font-mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 16ch; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hint { font-size: .82rem; color: var(--muted); margin: 8px 0 0; }
+
+/* variables */
+.vars { display: flex; flex-wrap: wrap; gap: 8px; }
+.vars:empty::before { content: "—"; color: var(--muted); }
+.var { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-family: var(--font-mono); background: var(--panel); }
+.var .vn { font-weight: 600; font-size: .9rem; margin-right: 8px; }
+.var .vv { font-weight: 600; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.var .vt { display: block; font-size: .7rem; color: var(--muted); }
+.var.hl { animation: flash 1.1s ease both; border-color: var(--accent); }
+.var.bad { border-color: var(--bad); background: var(--bad-soft); }
+.var.bad .vt { color: var(--bad); }
+.var.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+/* memory */
+.mem { display: flex; flex-direction: column; gap: 12px; overflow-x: auto; padding-bottom: 4px; }
+.reg { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; border-top: 4px solid var(--rc); min-width: min-content; }
+.reg.k-stack { --rc: var(--t-stack); } .reg.k-heap { --rc: var(--t-heap); } .reg.k-ro { --rc: var(--t-ro); }
+.reg.k-java { --rc: var(--t-java); } .reg.k-plain, .reg.k-regs { --rc: var(--t-plain); }
+.rh { display: flex; justify-content: space-between; gap: 10px; font: 600 .78rem var(--font-sans); text-transform: uppercase; letter-spacing: .08em; color: var(--rc); margin-bottom: 6px; }
+.rh .rt { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.mrow { display: grid; grid-template-columns: 120px auto; gap: 10px; align-items: start; padding: 4px 0; }
+.mrow + .mrow { border-top: 1px dashed var(--line); }
+.mlab { display: flex; flex-direction: column; padding-top: 20px; min-width: 0; }
+.mlab .mn { font: 600 .95rem var(--font-mono); }
+.mlab .mt { font: 500 .72rem var(--font-mono); color: var(--muted); }
+.mlab .ma { font: 500 .7rem var(--font-mono); color: var(--muted); }
+.mrow.notes .mlab { padding-top: 0; }
+.mnote { font-size: .88rem; color: var(--muted); padding-top: 2px; }
+.mrow.notes .mnote { color: var(--ink); font-family: var(--font-mono); font-size: .85rem; }
+.mrow.hlrow { background: var(--focus-line); border-radius: 6px; }
+.cells { display: grid; grid-template-columns: repeat(var(--n), minmax(24px, 36px)); gap: 4px 3px; }
+.cw { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.mk { height: 20px; display: flex; flex-direction: column-reverse; align-items: center; gap: 1px; width: 100%; overflow: visible; }
+.pm { font: 600 .66rem/1 var(--font-mono); background: var(--accent); color: var(--bad-ink); border-radius: 4px; padding: 2px 4px; white-space: nowrap; position: relative; }
+.pm.pin { background: var(--ink); color: var(--bg); }
+.mk .pm + .pm { margin-bottom: 1px; }
+.cell { width: 100%; height: 34px; border-radius: 5px; border: 1px solid var(--line); background: var(--cell); display: flex; align-items: center; justify-content: center; font: 600 1rem var(--font-mono); transition: background .25s, color .25s; }
+.k-ro .cell { background: var(--ro-cell); }
+.k-java .cell { background: var(--java-cell); }
+.k-heap .cell { background: var(--heap-cell); }
+.cell.hx { font-size: .74rem; font-weight: 500; }
+.cell.nul { background: var(--nul); color: var(--nul-ink); border-color: var(--nul); font-size: .82rem; }
+.cell.junk { background: repeating-linear-gradient(45deg, var(--pad-a) 0 5px, var(--pad-b) 5px 10px); color: var(--muted); font-weight: 400; }
+.cell.seen { background: var(--ok-soft); border-color: var(--ok); }
+.cell.sel { background: var(--sel); color: var(--sel-ink); border-color: var(--t-stack); }
+.cell.cur { box-shadow: 0 0 0 3px var(--accent); }
+.cell.focus { box-shadow: 0 0 0 3px var(--warn); }
+.cell.leak { background: var(--bad-soft); border-color: var(--bad); }
+.cell.over { background: var(--bad); color: var(--bad-ink); border-color: var(--bad); }
+.cell.boom { background: var(--bad); color: var(--bad-ink); animation: shake .45s ease both; }
+.cell.ghost { background: transparent; border-style: dashed; color: var(--muted); text-decoration: line-through; }
+.cw.bey .cell:not(.over):not(.leak):not(.cur) { border-style: dashed; opacity: .8; }
+.cell.chg { animation: flash 1s ease both; }
+.mrow.freed .cell { background: repeating-linear-gradient(45deg, var(--pad-a) 0 5px, var(--pad-b) 5px 10px); color: var(--muted); }
+.mrow.freed .mn { text-decoration: line-through; color: var(--muted); }
+.sb { font: 500 .64rem var(--font-mono); color: var(--muted); height: 14px; margin-top: 1px; }
+.grp { font: 500 .7rem var(--font-mono); color: var(--muted); text-align: center; border-top: 2px solid var(--line); padding-top: 1px; margin: 0 2px; white-space: nowrap; }
+.grp.bad { color: var(--bad); border-color: var(--bad); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .78rem; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 13px; height: 13px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; border: 1px solid var(--line); }
+
+.out { margin-top: 12px; border-radius: 8px; padding: 8px 12px; font: 500 .92rem var(--font-mono); background: var(--term-bg); color: var(--term-ink); white-space: pre-wrap; word-break: break-all; }
+.out .er { color: var(--term-err); }
+.out .pr { opacity: .6; }
+
+/* narration + controls */
+.narr { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.narr .count { font: 500 .75rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.narr h4 { margin: 0; font-size: 1.25rem; line-height: 1.3; text-wrap: balance; }
+.narr p { margin: 0; font-size: 1.02rem; max-width: 80ch; }
+.narr code { background: var(--empty); padding: 0 4px; border-radius: 4px; font-size: .93em; }
+.narr a { color: var(--accent); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.btn { font: 500 .9rem var(--font-sans); padding: 7px 13px; border-radius: 6px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.btn.sm { padding: 3px 9px; font-size: .82rem; }
+.btn.mono { font-family: var(--font-mono); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.speed { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); margin-left: auto; }
+.keys { font-size: .8rem; color: var(--muted); width: 100%; }
+kbd { font: 500 .75rem var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--panel); }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+
+.mrow.bits .cells { grid-template-columns: repeat(var(--n), minmax(11px, 21px)); gap: 3px 2px; }
+.mrow.bits .cell { height: 27px; font-size: .8rem; border-radius: 3px; }
+.mrow.bits .sb { font-size: .58rem; }
+.mrow.bits .mk { height: 6px; }
+.mnote b { font-family: var(--font-mono); }
+.cell.one { background: var(--sel); color: var(--sel-ink); border-color: var(--t-stack); }
+.cell.zx { background: var(--empty); color: var(--muted); }
+.cell.ext { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+.cell.drop { background: transparent; border-style: dashed; color: var(--muted); text-decoration: line-through; }
+.cell.cur { box-shadow: none; outline: 2px solid var(--accent); outline-offset: 1px; }
+.legend { margin-top: 12px; }
+@keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes shake { 0%,100% { transform: none; } 25% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 75% { transform: translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (max-width: 560px) { header h1 { font-size: 1.4rem; } .mrow { grid-template-columns: 96px auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Integers, bit by bit</h1>
+    <p>Step through the examples from Lecture 24 and watch the bits: what wraps, what is dropped, and what is copied. Pick a topic, then use <kbd>→</kbd> / <kbd>←</kbd> or the buttons. Model: x86-64 Linux, gcc 13, two's complement; addresses are illustrative.</p>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Topics"></nav>
+
+  <div class="schead">
+    <h2 id="scTitle"></h2>
+    <p id="scBlurb"></p>
+  </div>
+
+  <div class="main">
+    <div class="left">
+      <section class="panel hidden" id="paramPanel">
+        <h3 class="ph">Try your own</h3>
+        <div class="params" id="params"></div>
+        <div class="presets" id="presets"></div>
+        <p class="hint" id="paramHint"></p>
+      </section>
+      <section class="panel">
+        <div id="codeWrap"></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h3 class="ph">Values</h3>
+      <div class="vars" id="vars"></div>
+      <div class="mem" id="mem" style="margin-top:14px"></div>
+      <div class="legend">
+        <span><i style="background:var(--sel);border-color:var(--t-stack)"></i>a 1 bit</span>
+        <span><i style="border-style:dashed;background:transparent"></i>dropped: does not fit</span>
+        <span><i style="background:var(--warn-soft);border-color:var(--warn)"></i>copied from the sign bit</span>
+        <span><i style="background:var(--empty)"></i>filled with 0 (zero extension)</span>
+        <span><i style="background:var(--bad);border-color:var(--bad)"></i>written where it should not be</span>
+        <span>Bit numbers under the cells; hex under each byte.</span>
+      </div>
+      <div class="out hidden" id="out"></div>
+
+      <div class="narr" aria-live="polite">
+        <span class="count" id="count"></span>
+        <h4 id="ntitle"></h4>
+        <p id="nmsg"></p>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="resetBtn">Restart</button>
+        <button class="btn" id="backBtn">◀ Back</button>
+        <button class="btn primary" id="playBtn">▶ Play</button>
+        <button class="btn" id="stepBtn">Step ▶</button>
+        <label class="speed" for="speed">Speed <input type="range" id="speed" min="0.5" max="3" step="0.25" value="1"></label>
+        <span class="keys"><kbd>→</kbd> step &nbsp;<kbd>←</kbd> back &nbsp;<kbd>space</kbd> play &nbsp;<kbd>R</kbd> restart</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ===================== model helpers (no DOM) ===================== */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const hex = (n) => "0x" + n.toString(16);
+const STK = 0x7ffc8e2a1b40, HEAP = 0x5555555592a0, ROD = 0x555555556004;
+const enc = new TextEncoder();
+const B = (s) => Array.from(enc.encode(s));
+const Z = (s) => B(s).concat([0]);
+const J = (n) => Array(n).fill(null);
+const range = (a, b) => Array.from({ length: b - a }, (_, j) => a + j);
+const h2 = (b) => b.toString(16).toUpperCase().padStart(2, "0");
+function le64(a) { let x = BigInt(a); const r = []; for (let i = 0; i < 8; i++) { r.push(Number(x & 0xffn)); x >>= 8n; } return r; }
+function ch(b) {
+  if (b === 0) return "<code>'\\0'</code>";
+  if (b === 10) return "<code>'\\n'</code>";
+  if (b === 32) return "<code>' '</code>";
+  if (b > 32 && b < 127) return "<code>'" + esc(String.fromCharCode(b)) + "'</code>";
+  return "<code>0x" + h2(b) + "</code>";
+}
+
+function parseCode(lines) {
+  const text = [], tag = {};
+  (lines || []).forEach((l, i) => {
+    const k = l.lastIndexOf("@@");
+    if (k >= 0) { l.slice(k + 2).split(",").filter(Boolean).forEach((t) => (tag[t] = i)); l = l.slice(0, k); }
+    text.push(l);
+  });
+  return { text, tag };
+}
+function rec(sc) {
+  const CT = parseCode(sc && sc.c), JT = parseCode(sc && sc.java);
+  const res = (x, T) => (x == null ? [] : [].concat(x)).map((t) => { if (typeof t === "number") return t; if (!(t in T.tag)) throw new Error((sc && sc.id) + ": no code tag " + t); return T.tag[t]; });
+  const m = { regions: [], vars: [], out: [] };
+  const steps = [];
+  const a = {
+    steps,
+    region(id, name, kind, tag) { m.regions.push({ id, name, kind, tag: tag || "", rows: [] }); return a; },
+    dropRegion(id) { m.regions = m.regions.filter((r) => r.id !== id); return a; },
+    row(rid, o) {
+      const reg = m.regions.find((x) => x.id === rid);
+      const bytes = o.bytes || [];
+      reg.rows.push({
+        id: o.id, name: o.name || "", type: o.type || "", addr: o.addr != null ? hex(o.addr) : "",
+        fmt: o.fmt || "", sub: o.sub === undefined ? "idx" : o.sub, wrap: o.wrap || 0, note: o.note || "",
+        size: o.size === undefined ? bytes.length : o.size, groups: o.groups || null, cls: o.cls || "",
+        cells: bytes.map((b, i) => ({ b, k: o.k || "", t: "", d: o.disp ? o.disp[i] : undefined, s: o.subs ? o.subs[i] : undefined })),
+        pins: [], tm: []
+      });
+      return a;
+    },
+    dropRow(id) { for (const r of m.regions) r.rows = r.rows.filter((x) => x.id !== id); return a; },
+    R(id) { for (const r of m.regions) for (const x of r.rows) if (x.id === id) return x; throw new Error("no row " + id); },
+    set(id, i, b, k) { const c = a.R(id).cells[i]; c.b = b; c.d = undefined; if (k !== undefined) c.k = k; return a; },
+    put(id, start, bytes, k) { bytes.forEach((b, j) => a.set(id, start + j, b, k)); return a; },
+    disp(id, i, d) { a.R(id).cells[i].d = d; return a; },
+    k(id, idx, cls) { const r = a.R(id); [].concat(idx).forEach((j) => { if (r.cells[j]) r.cells[j].k = cls; }); return a; },
+    t(id, idx, cls) { const r = a.R(id); [].concat(idx).forEach((j) => { if (r.cells[j]) r.cells[j].t = cls; }); return a; },
+    mark(id, i, label) { a.R(id).tm.push([i, label]); return a; },
+    pin(id, i, label) { const r = a.R(id); r.pins = r.pins.filter((p) => p[1] !== label); if (i != null) r.pins.push([i, label]); return a; },
+    unpin(label) { for (const r of m.regions) for (const x of r.rows) x.pins = x.pins.filter((p) => p[1] !== label); return a; },
+    rowCls(id, cls) { a.R(id).cls = cls; return a; },
+    note(id, t) { a.R(id).note = t; return a; },
+    group(id, groups) { a.R(id).groups = groups; return a; },
+    v(n, val, type, cls) {
+      const e = m.vars.find((x) => x.n === n);
+      if (e) { e.v = String(val); if (type !== undefined) e.type = type; e.cls = cls || ""; }
+      else m.vars.push({ n, v: String(val), type: type || "", cls: cls || "" });
+      return a;
+    },
+    unv(...ns) { m.vars = m.vars.filter((x) => !ns.includes(x.n)); return a; },
+    clearVars() { m.vars = []; return a; },
+    out(t, cls) { m.out.push({ t, cls: cls || "" }); return a; },
+    outAdd(t) { if (!m.out.length) m.out.push({ t: "", cls: "" }); m.out[m.out.length - 1].t += t; return a; },
+    clearOut() { m.out = []; return a; },
+    step(cl, title, text, jl) {
+      steps.push(Object.assign(JSON.parse(JSON.stringify(m)), {
+        cl: res(cl, CT), jl: res(jl, JT), title, text
+      }));
+      for (const r of m.regions) for (const x of r.rows) { x.tm = []; x.cells.forEach((c) => (c.t = "")); }
+      m.vars.forEach((x) => { if (x.cls === "hl") x.cls = ""; });
+      return a;
+    }
+  };
+  return a;
+}
+
+/* ===================== bits ===================== */
+const U = (v, w) => BigInt.asUintN(w, BigInt(v));
+const Sx = (v, w) => BigInt.asIntN(w, BigInt(v));
+const cm = (x) => { const s = BigInt(x).toString(); const neg = s[0] === "-"; const d = neg ? s.slice(1) : s; return (neg ? "−" : "") + d.replace(/\B(?=(\d{3})+(?!\d))/g, ","); };
+const hx = (v, w) => "0x" + U(v, w).toString(16).toUpperCase().padStart(Math.ceil(w / 4), "0");
+const INT_MAX = 2147483647n, INT_MIN = -2147483648n, SIZE_MAX = (1n << 64n) - 1n;
+function interp(v, w, signed) {
+  const us = cm(U(v, w)), ss = cm(Sx(v, w));
+  return (signed ? `read as signed: <b>${ss}</b> &nbsp;·&nbsp; as unsigned: ${us}` : `read as unsigned: <b>${us}</b> &nbsp;·&nbsp; as signed: ${ss}`) + ` &nbsp;·&nbsp; <code>${hx(v, w)}</code>`;
+}
+function bitCells(v, w) { const u = U(v, w); const b = []; for (let i = w - 1; i >= 0; i--) b.push(Number((u >> BigInt(i)) & 1n)); return b; }
+function byteGroups(v, w) {
+  if (w > 33) return null;
+  const u = U(v, w), g = [];
+  for (let lo = 0; lo < w; lo += 8) {
+    const hi = Math.min(lo + 7, w - 1);
+    g.push({ from: w - 1 - hi, to: w - 1 - lo, label: hi - lo === 7 ? ((u >> BigInt(lo)) & 0xffn).toString(16).toUpperCase().padStart(2, "0") : "" });
+  }
+  return g.sort((x, y) => x.from - y.from);
+}
+function bitRow(a, rid, id, name, type, v, w, o) {
+  o = o || {};
+  const bits = bitCells(v, w);
+  a.row(rid, {
+    id, name, type, bytes: bits, disp: bits.map(String), sub: "",
+    subs: bits.map((_, i) => { const bn = w - 1 - i; return bn % 8 === 0 || bn === w - 1 ? String(bn) : ""; }),
+    cls: "bits", wrap: w > 33 ? 32 : 0, groups: o.groups !== undefined ? o.groups : byteGroups(v, w),
+    note: o.note !== undefined ? o.note : interp(v, w, o.signed)
+  });
+  a.R(id).cells.forEach((c, i) => (c.k = bits[i] ? "one" : ""));
+  a.R(id).meta = { w, signed: !!o.signed };
+  return a;
+}
+function setBits(a, id, v, w, o) {
+  o = o || {};
+  const r = a.R(id); const old = r.meta || { w, signed: false };
+  w = w || old.w; const signed = o.signed !== undefined ? o.signed : old.signed;
+  const bits = bitCells(v, w);
+  r.cells = bits.map((b, i) => ({ b, k: b ? "one" : "", t: "", d: String(b), s: (w - 1 - i) % 8 === 0 || i === 0 ? String(w - 1 - i) : "" }));
+  r.size = w; r.wrap = w > 33 ? 32 : 0;
+  r.groups = o.groups !== undefined ? o.groups : byteGroups(v, w);
+  r.note = o.note !== undefined ? o.note : interp(v, w, signed);
+  if (o.type !== undefined) r.type = o.type;
+  r.meta = { w, signed };
+  return a;
+}
+// cell indices for bit numbers lo..hi of a w-bit row
+const bitIdx = (w, lo, hi) => range(w - 1 - hi, w - lo);
+function markBits(a, id, idx, cls) { const r = a.R(id); [].concat(idx).forEach((j) => { const c = r.cells[j]; if (c) c.k = (c.b ? "one " : "") + cls; }); return a; }
+
+/* ===================== the walk-throughs ===================== */
+const SC = [];
+
+/* ---- the edges (slide 3) ---- */
+SC.push({
+  id: "edges", group: "The edges", label: "Add 1 at the top", slide: "slide 3",
+  title: "Every integer type has a range — and an edge",
+  blurb: "Add 1 at the top of the range and watch the bits. Unsigned types wrap by definition. Signed int overflow is undefined behavior.",
+  java: ["byte b = 127;", "b++;            // -128, defined@@j1", "int i = Integer.MAX_VALUE;", "i++;            // -2147483648, defined@@j2"],
+  c: ["unsigned char u = 254;@@u0", "u = u + 1;      // 255@@u1", "u = u + 1;      // 0: wraps, defined@@u2", "",
+    "signed char s = 126;@@s0", "s = s + 1;      // 127@@s1", "s = s + 1;      // -128 with gcc@@s2", "",
+    "int i = INT_MAX;@@i0", "i = i + 1;      // undefined behavior@@i1"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Variables", "stack", "bits, most significant first");
+    bitRow(a, "v", "u", "u", "unsigned char", 254, 8);
+    a.step("u0", "u = 254", "Eight bits. An <code>unsigned char</code> holds 0 to 255, so 254 is one below the top.");
+    setBits(a, "u", 255);
+    a.step("u1", "u + 1 is 255: every bit is 1", "The largest value 8 unsigned bits can hold.");
+    bitRow(a, "v", "t", "u + 1", "int (promoted)", 256, 16);
+    markBits(a, "t", bitIdx(16, 8, 15), "drop");
+    setBits(a, "u", 0); a.t("u", range(0, 8), "cur");
+    a.step("u2", "u + 1 is 256, and u keeps only the low 8 bits",
+      "Both operands are promoted to <code>int</code> before adding, so the sum is 256 with no trouble. Storing it into an <code>unsigned char</code> keeps the low 8 bits (struck through above them is what is lost): 0. For unsigned types this wraparound is <b>defined</b>: arithmetic mod 256.");
+    a.dropRow("t");
+    bitRow(a, "v", "s", "s", "signed char", 126, 8, { signed: true });
+    a.step("s0", "s = 126", "A <code>signed char</code> holds −128 to 127. In two's complement the top bit has weight −128.");
+    setBits(a, "s", 127);
+    a.step("s1", "s + 1 is 127: a 0, then seven 1s", "The largest signed char.");
+    bitRow(a, "v", "t", "s + 1", "int (promoted)", 128, 16, { signed: true });
+    markBits(a, "t", bitIdx(16, 8, 15), "drop");
+    setBits(a, "s", -128); a.t("s", 0, "cur");
+    a.step("s2", "s + 1 is 128, and s keeps 1000 0000: −128",
+      "The sum is the <code>int</code> 128. It does not fit in a <code>signed char</code>; converting it is <b>implementation-defined</b>, and gcc keeps the low 8 bits. With the top bit set, two's complement reads them as −128. Java defines the same result for <code>b++</code> on a byte.", "j1");
+    a.dropRow("t");
+    bitRow(a, "v", "i", "i", "int", INT_MAX, 32, { signed: true });
+    a.step("i0", "i = INT_MAX = 2,147,483,647", "A 0 and thirty-one 1s.");
+    bitRow(a, "v", "t", "i + 1", "what the adder makes", INT_MIN, 32, { signed: true });
+    a.t("t", 0, "cur");
+    a.step("i1", "i + 1: undefined behavior",
+      "The adder would produce a 1 and thirty-one 0s: −2,147,483,648. But for <code>int</code>, overflow is <b>undefined behavior</b>. The standard says nothing about the result, and the compiler may assume it never happens. The next tabs show what that does. Java defines it: <code>Integer.MAX_VALUE + 1</code> is −2147483648.", "j2");
+    return a.steps;
+  }
+});
+
+/* ---- unsigned underflow (slide 5) ---- */
+SC.push({
+  id: "underflow", group: "Overflow and underflow", label: "0 − 1 unsigned", slide: "slide 5",
+  title: "Unsigned wraps: 0 − 1 is the largest number there is",
+  blurb: "size_t is 64 unsigned bits. Subtract 1 from 0 and every bit becomes 1. That is defined behavior, so no sanitizer complains; the loop just runs on.",
+  c: ["size_t len = 0;@@l0", "len - 1          // 18446744073709551615@@l1", "",
+    "for (size_t i = 0; i < strlen(s) - 1; i++)@@s0", "    ...          // s == \"\": runs ~forever@@s1", "",
+    "for (size_t i = n - 1; i >= 0; i--)    // n = 3@@d0", "    ...          // never ends@@d1", "",
+    "for (size_t i = 0; i + 1 < strlen(s); i++)@@f0", "for (size_t i = n; i-- > 0; )@@f1", "    ...          // visits 2, 1, 0@@f2"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Variables", "stack", "64 bits, most significant first");
+    bitRow(a, "v", "len", "len", "size_t", 0, 64);
+    a.step("l0", "len = 0", "Sixty-four 0 bits.");
+    bitRow(a, "v", "r", "len - 1", "size_t", -1, 64);
+    a.step("l1", "len − 1: every bit is 1",
+      "In unsigned arithmetic, 0 − 1 borrows all the way up and wraps to the largest value: 18,446,744,073,709,551,615. It is <b>defined</b>, so <code>-fsanitize=undefined</code> has nothing to report.");
+    a.dropRow("r").dropRow("len");
+    a.region("s", "s = \"\"", "ro", "an empty string");
+    a.row("s", { id: "s", name: "s", type: "char[1]", bytes: [0], size: 1, sub: "idx" });
+    bitRow(a, "v", "b", "strlen(s) - 1", "size_t", -1, 64);
+    a.v("strlen(s)", 0, "size_t");
+    a.step(["s0", "s1"], "strlen(s) − 1 for the empty string",
+      "<code>strlen</code> returns <code>size_t</code>, so the subtraction is unsigned even though nobody wrote the word. 0 − 1 is the huge value, and <code>i &lt; 18446744073709551615</code> stays true while <code>i</code> walks far past the one byte of <code>s</code>. gcc says nothing: it cannot know <code>s</code> may be empty.");
+    a.v("i + 1 < strlen(s)", "1 < 0 → false", "loop body never runs", "ok");
+    a.step("f0", "The fix: compare without subtracting", "<code>i + 1 &lt; strlen(s)</code> cannot wrap for any real string, and for <code>\"\"</code> it is false at once.");
+    a.dropRegion("s"); a.clearVars(); a.dropRow("b");
+    bitRow(a, "v", "i", "i", "size_t", 2, 64);
+    a.step("d0", "Counting down: i = n − 1 = 2", "The body runs for 2, then 1, then 0.");
+    setBits(a, "i", 1); a.step("d0", "i-- → 1", "<code>i &gt;= 0</code> is true.");
+    setBits(a, "i", 0); a.step("d0", "i-- → 0", "Still true: the body runs for 0, as intended.");
+    setBits(a, "i", -1); a.t("i", range(0, 64), "cur");
+    a.step(["d0", "d1"], "i-- → 18446744073709551615, and i >= 0 is still true",
+      "An unsigned value is always ≥ 0, so the loop never ends. Here <code>gcc -Wextra</code> warns: <i>comparison of unsigned expression in '&gt;= 0' is always true</i>. <code>-Wall</code> alone does not.");
+    setBits(a, "i", 3); a.v("i-- > 0", "test 3, then i = 2", "", "hl");
+    a.step("f1", "The fix: i-- > 0 tests, then decrements", "Start at <code>n</code>. The test sees 3, then <code>i</code> becomes 2 for the body.");
+    setBits(a, "i", 1); a.v("i-- > 0", "test 2, then i = 1", "", "hl"); a.step(["f1", "f2"], "The body sees 1", "");
+    setBits(a, "i", 0); a.v("i-- > 0", "test 1, then i = 0", "", "hl"); a.step(["f1", "f2"], "The body sees 0", "");
+    setBits(a, "i", -1); a.v("i-- > 0", "test 0 → false", "loop ends", "ok");
+    a.step("f1", "The test sees 0 and the loop stops",
+      "<code>i</code> does wrap after the last test, but nothing uses it. Why it matters for security: a length of <code>len − 1</code> that wraps becomes a copy of 18 quintillion bytes, which runs until it crashes or overwrites everything after the buffer.");
+    return a.steps;
+  }
+});
+
+/* ---- signed overflow (slide 6) ---- */
+SC.push({
+  id: "signedov", group: "Overflow and underflow", label: "The check that vanishes", slide: "slide 6",
+  title: "Signed overflow is undefined — so a check for it can vanish",
+  blurb: "x + 1 < x looks like an overflow test. Because signed overflow is undefined, the compiler may assume it never happens and delete the test.",
+  c: ["int will_overflow(int x) {", "    return x + 1 < x;    // WRONG@@w1", "}", "", "// gcc -O2 compiles it to:@@a0", "will_overflow:@@a1", "    xorl  %eax, %eax     // return 0@@a2", "    ret@@a3", "",
+    "int will_overflow(int x) {", "    return x == INT_MAX; // right@@r1", "}", "", "// for a + b, test BEFORE adding:@@b0", "if (b > 0 && a > INT_MAX - b)@@b1", "    return -1;           // would overflow@@b2"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "32-bit int");
+    bitRow(a, "v", "x", "x", "int", INT_MAX, 32, { signed: true });
+    a.step("w1", "will_overflow(INT_MAX)", "The idea: if adding 1 makes the number smaller, it must have wrapped.");
+    bitRow(a, "v", "x1", "x + 1", "if it wrapped", INT_MIN, 32, { signed: true });
+    a.t("x1", 0, "cur");
+    a.step("w1", "On the hardware, x + 1 would wrap to −2,147,483,648",
+      "…which is less than <code>x</code>, so the test would say 1. That is the reasoning behind the check. But C does not promise the wrap.");
+    a.dropRow("x1");
+    a.step(["a0", "a1", "a2", "a3"], "The compiler's reasoning: x + 1 < x is never true",
+      "Signed overflow is undefined, so the compiler may assume <code>x + 1</code> does not overflow. In that case <code>x + 1</code> is always greater than <code>x</code>, the comparison is always false, and the whole function becomes <i>return 0</i>. That is what gcc 13 produced at <code>-O2</code>.");
+    a.out("will_overflow(INT_MAX) = 0");
+    a.step("w1", "It returned 0 for INT_MAX", "It returned 0 at <code>-O0</code> too. The check is gone, and the overflow it was meant to catch happens anyway.");
+    a.out("runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'", "er");
+    a.step("w1", "-fsanitize=undefined finds it", "UndefinedBehaviorSanitizer reports the line at run time. <code>-ftrapv</code> instead aborts the program at the overflow.");
+    a.clearOut().out("will_overflow(INT_MAX) = 1");
+    a.step("r1", "The right test never overflows", "Compare against the limit instead of computing past it.");
+    a.dropRow("x");
+    bitRow(a, "v", "a", "a", "int", 2147483000n, 32, { signed: true });
+    bitRow(a, "v", "b", "b", "int", 1000, 32, { signed: true });
+    bitRow(a, "v", "lim", "INT_MAX - b", "cannot overflow when b > 0", INT_MAX - 1000n, 32, { signed: true });
+    a.clearOut().v("a > INT_MAX - b", "2,147,483,000 > 2,147,482,647 → true", "would overflow: return -1", "bad");
+    a.step(["b0", "b1", "b2"], "For a + b: test before adding",
+      "With <code>b &gt; 0</code>, <code>INT_MAX - b</code> is always in range. If <code>a</code> is bigger than that, <code>a + b</code> would pass <code>INT_MAX</code>, so refuse. The overflowing addition is never performed. The <a href=\"#checked\">checked arithmetic tab</a> lets you try your own numbers.");
+    return a.steps;
+  }
+});
+
+/* ---- overflow in a size (slide 7) ---- */
+SC.push({
+  id: "sizeov", group: "Overflow and underflow", label: "Overflow in a size", slide: "slide 7",
+  title: "A count that overflows makes a small buffer for a large job",
+  blurb: "1,073,741,825 × 4 needs 33 bits. In 32-bit unsigned arithmetic the top bit is dropped, so malloc gets 4.",
+  c: ["unsigned count = read_count(); // 1073741825@@c0", "int *a = malloc(count * 4u);    // 4 bytes!@@c1", "for (unsigned i = 0; i < count; i++)@@c2", "    a[i] = 0;                   // writes far@@c3", "                                // past the end", "",
+    "if (count > SIZE_MAX / sizeof *a)@@k0", "    return -1;                  // refuse@@k1", "int *a = malloc(count * sizeof *a);@@k2", "", "int *a = calloc(count, sizeof *a);@@k3", "if (a == NULL) return -1;@@k4"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    bitRow(a, "v", "count", "count", "unsigned", 1073741825n, 32);
+    a.step("c0", "count = 1,073,741,825, from the input", "In hex, <code>0x40000001</code>: bit 30 and bit 0.");
+    bitRow(a, "v", "p", "count * 4", "the true product: 33 bits", 4294967300n, 33);
+    markBits(a, "p", [0], "drop");
+    a.step("c1", "count × 4 = 4,294,967,300 needs 33 bits",
+      "Multiplying by 4 shifts left by 2. Bit 30 moves to bit 32, which a 32-bit <code>unsigned</code> does not have.");
+    bitRow(a, "v", "q", "count * 4u", "unsigned: the low 32 bits", 4, 32);
+    a.step("c1", "…so count * 4u is 4", "Unsigned arithmetic keeps the low 32 bits: 4. No warning, no sanitizer report: wrapping is defined.");
+    a.region("h", "Heap", "heap", "");
+    a.row("h", { id: "blk", name: "a", type: "malloc(4)", addr: HEAP, bytes: J(4).concat([0x21, 0, 0, 0, 0, 0, 0, 0]), size: 4, fmt: "hex", sub: "idx",
+      groups: [{ from: 0, to: 3, label: "the whole block: a[0]" }, { from: 4, to: 11, label: "the allocator's next chunk header" }] });
+    a.step("c1", "malloc(4) succeeds", "A 4-byte block: room for one <code>int</code>. The loop is about to write 1,073,741,825 of them.");
+    a.put("blk", 0, [0, 0, 0, 0]); a.v("i", 0, "unsigned");
+    a.step(["c2", "c3"], "a[0] = 0: fine", "The only element that fits.");
+    a.put("blk", 4, [0, 0, 0, 0], "over"); a.v("i", 1, "unsigned", "hl");
+    a.step(["c2", "c3"], "a[1] = 0: past the end",
+      "The writes run on over the allocator's data and whatever follows, about 4 GiB of it. This pattern (a count from the input, multiplied, then used to size a buffer) is behind a long list of real vulnerabilities. The loop was not run.");
+    a.dropRegion("h").unv("i").dropRow("p").dropRow("q");
+    a.v("SIZE_MAX / sizeof *a", "4,611,686,018,427,387,903", "an exact division: cannot overflow");
+    a.step(["k0", "k1"], "The fix: check before multiplying",
+      "<code>count</code> is far smaller, so it passes, and <code>count * sizeof *a</code> is computed in 64-bit <code>size_t</code>: 4,294,967,300, no wrap. The check is what saves you where the multiply <i>would</i> wrap, for example on a 32-bit system.");
+    a.clearVars().v("calloc(SIZE_MAX / 2, 4)", "NULL", "errno ENOMEM", "ok");
+    a.step(["k3", "k4"], "Or let calloc check the multiply", "<code>calloc(n, size)</code> rejects a product that overflows. Either way, check the result for <code>NULL</code>.");
+    return a.steps;
+  }
+});
+
+/* ---- signed meets unsigned (slide 9) ---- */
+SC.push({
+  id: "mixed", group: "Conversions", label: "Signed meets unsigned", slide: "slide 9",
+  title: "Signed meets unsigned: −1 is not less than 1u",
+  blurb: "When an int meets an unsigned type of the same size or bigger, the int is converted. The bits of −1 then read as the largest value.",
+  c: ["-1 < 1u                    // 0: false!@@a0", "", "int len = -1;@@b0", "len < sizeof buf           // 0: false!@@b1", "",
+    "int len = read_length();   // -1 from input@@m0", "if (len > 16)              // signed test:@@m1", "    return -1;             //   -1 passes@@m2", "memcpy(buf, src, len);     // len becomes size_t@@m3", "",
+    "if (len < 0 || (size_t)len > sizeof buf)@@f0", "    return -1;             // right@@f1"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    bitRow(a, "v", "m1", "-1", "int", -1, 32, { signed: true });
+    bitRow(a, "v", "one", "1u", "unsigned", 1, 32);
+    a.step("a0", "−1 and 1u", "Thirty-two 1 bits, and a single 1 bit.");
+    setBits(a, "m1", -1, 32, { signed: false, type: "converted to unsigned" }); a.t("m1", range(0, 32), "cur");
+    a.v("-1 < 1u", "4294967295 < 1 → 0", "false", "bad");
+    a.step("a0", "The int is converted to unsigned: same bits, new meaning",
+      "The usual arithmetic conversions turn the <code>int</code> into <code>unsigned</code>. No bit changes, but now they read as 4,294,967,295, which is not less than 1.");
+    a.clearVars().dropRow("one");
+    setBits(a, "m1", -1, 32, { signed: true, type: "int" });
+    a.row("v", { id: "x", name: "", type: "", sub: "", note: "sizeof buf is a size_t: 64 unsigned bits", cls: "notes" });
+    bitRow(a, "v", "w", "(size_t)len", "sign-extended, then unsigned", -1, 64);
+    a.v("len < sizeof buf", "18446744073709551615 < 16 → 0", "false", "bad");
+    a.step(["b0", "b1"], "len < sizeof buf is false too",
+      "Converting to the 64-bit <code>size_t</code> first sign-extends −1 to 64 ones, then reads them as unsigned: 18,446,744,073,709,551,615. gcc <code>-Wextra</code> warns: <i>comparison of integer expressions of different signedness</i>. It is not part of <code>-Wall</code> in C.");
+    a.clearVars().dropRow("x").dropRow("w");
+    a.v("len > 16", "−1 > 16 → false", "the check passes", "bad");
+    a.step(["m0", "m1", "m2"], "The bug: a signed test of the upper bound only", "−1 is not greater than 16, so the check lets it through.");
+    a.region("st", "buf on the stack", "stack", "");
+    a.row("st", { id: "buf", name: "buf", type: "char[16]", addr: STK, bytes: J(24), size: 16, fmt: "hex", sub: "idx", groups: [{ from: 0, to: 15, label: "buf[16]" }, { from: 16, to: 23, label: "the rest of the frame" }] });
+    a.put("buf", 0, Array(24).fill(0x41), "over"); a.k("buf", range(0, 16), "sel");
+    bitRow(a, "v", "w", "memcpy's n", "size_t", -1, 64);
+    a.v("len > 16", "−1 > 16 → false", "", "");
+    a.step("m3", "memcpy converts len to size_t: 18446744073709551615 bytes",
+      "The size parameter of <code>memcpy</code> is <code>size_t</code>. The missing lower-bound check becomes a copy of every byte in memory, straight past the end of <code>buf</code>. (Not run.)");
+    a.dropRegion("st").dropRow("w").clearVars();
+    a.v("len < 0", "true", "rejected", "ok");
+    a.step(["f0", "f1"], "The fix: reject negatives, then compare as size_t",
+      "Better still, keep lengths in <code>size_t</code> from the start: <code>sizeof</code>, <code>strlen</code>, <code>malloc</code> and <code>memcpy</code> all use it. Convert input once, carefully.");
+    return a.steps;
+  }
+});
+
+/* ---- truncation (slide 10), with your own value ---- */
+const TYPES = {
+  "unsigned char": { w: 8, s: false, j: null }, "signed char": { w: 8, s: true, j: "byte" }, "char": { w: 8, s: true, j: "byte" },
+  "short": { w: 16, s: true, j: "short" }, "unsigned short": { w: 16, s: false, j: "char" }, "int": { w: 32, s: true, j: "int" }, "unsigned": { w: 32, s: false, j: null }, "unsigned int": { w: 32, s: false, j: null }
+};
+SC.push({
+  id: "trunc", group: "Conversions", label: "Truncation", slide: "slide 10",
+  title: "Narrowing keeps the low bits and throws the rest away",
+  blurb: "Assign a value to a smaller type and C keeps as many low bits as fit. Then the type decides what those bits mean.",
+  params: [{ k: "v", label: "value", v: "300", max: 24, num: true }, { k: "t", label: "type", v: "unsigned char", max: 16, num: true }],
+  presets: [["300", "unsigned char"], ["200", "signed char"], ["70000", "short"], ["5000000000", "int"], ["4294967297", "int"], ["-1", "unsigned char"]],
+  presetText: (p) => p[1] + " x = " + p[0],
+  hint: "Types: unsigned char, signed char, short, unsigned short, int, unsigned. Values can be negative or hex (0x12C).",
+  c: [""], java: null,
+  build(p) {
+    const tname = p.t.trim().replace(/\s+/g, " ");
+    const T = TYPES[tname];
+    let V = null;
+    try { V = BigInt(p.v.trim()); } catch (e) { V = null; }
+    if (!T || V === null || V > (1n << 63n) - 1n || V < -(1n << 63n)) {
+      this.c = ["// try another value or type"]; this.java = null;
+      const a = rec(this);
+      a.step(null, "Try another input", !T ? "Use one of: unsigned char, signed char, short, unsigned short, int, unsigned." : "Use a whole number that fits in 64 bits, such as 300 or 0x12C or −1.");
+      return a.steps;
+    }
+    const srcW = V >= INT_MIN && V <= INT_MAX ? 32 : 64, srcT = srcW === 32 ? "int" : "long";
+    const lit = V.toString() + (srcW === 64 ? "L" : "");
+    const res = T.s ? Sx(V, T.w) : U(V, T.w);
+    this.c = [`${tname} x = ${lit};@@a`, `// ${lit} is ${srcT === "int" ? "an int" : "a long"}: ${srcW} bits@@b`, `// x is ${res}@@c`];
+    this.java = T.j ? [T.j === "char" ? `int x = (char) ${lit};    // ${res}@@j` : `${T.j} x = (${T.j}) ${lit};    // ${res}@@j`] : [`// Java has no ${tname}@@j`];
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    bitRow(a, "v", "src", lit, srcT, V, srcW, { signed: true });
+    a.step(["a", "b"], `${cm(V)} as ${srcT === "int" ? "an int" : "a long"}: ${srcW} bits`,
+      `The value on the right starts out as a ${srcW}-bit <code>${srcT}</code>. A <code>${tname}</code> has ${T.w} bits.`);
+    if (T.w < srcW) markBits(a, "src", bitIdx(srcW, T.w, srcW - 1), "drop");
+    const lost = T.w < srcW && U(V, srcW) >> BigInt(T.w) !== (T.s && Sx(V, T.w) < 0 ? U(-1, srcW - T.w) : 0n);
+    a.step("a", T.w < srcW ? `Keep the low ${T.w} bits` : "Nothing to drop",
+      T.w < srcW ? (lost ? `Everything above bit ${T.w - 1} is thrown away (struck through). Those bits were not all copies of the sign, so the value changes.` : `The bits thrown away are all copies of the sign bit, so this value survives.`) : `The type is as wide as the value, so every bit is kept. Only the meaning can change.`);
+    bitRow(a, "v", "x", "x", tname, res, T.w, { signed: T.s });
+    a.v("x", cm(res), tname, "hl");
+    let why;
+    if (T.s && Sx(V, T.w) < 0 && V >= 0) why = `The kept bits have the top bit set, so as a signed ${T.w}-bit value they mean ${cm(U(V, T.w))} − ${cm(1n << BigInt(T.w))} = <b>${cm(res)}</b>.`;
+    else if (!T.s && V < 0) why = `A negative value in an unsigned type: the same bits read as <b>${cm(res)}</b>. That is the value mod 2<sup>${T.w}</sup>.`;
+    else if (res === V) why = `<b>${cm(res)}</b>: the value fits, unchanged.`;
+    else why = `The low ${T.w} bits read as <b>${cm(res)}</b>: ${cm(V)} mod ${cm(1n << BigInt(T.w))}.`;
+    a.step("c", `x is ${cm(res)}`, why + ` When the value comes from a variable, <code>-Wall</code> and <code>-Wextra</code> say nothing; <code>-Wconversion</code> warns that the conversion may change the value.`);
+    a.step(null, "Java does it too — out loud",
+      T.j ? "Java gives the same result, but only with an explicit cast. C does it on any assignment." : `Java has no unsigned types; it would need a cast and a mask, such as <code>(byte) v &amp; 0xFF</code>. C does the conversion on any assignment.`, "j");
+    if (tname === "int" && V === 4294967297n) a.step("a", "The security form", "A length checked while it is an <code>int</code> (1, which looks fine), then used as the original <code>size_t</code> (4 GiB + 1). The check and the use disagree.");
+    return a.steps;
+  }
+});
+
+/* ---- sign extension (slide 12) ---- */
+SC.push({
+  id: "sext", group: "Sign extension", label: "Widening copies the sign", slide: "slide 12",
+  title: "Widening copies the sign bit — wanted or not",
+  blurb: "char is signed on x86-64. Widen a byte above 127 and bit 7 is copied into every new bit, exactly like the LC-3's SEXT.",
+  java: ["byte b = (byte) 0xE9;", "int  j = b;               // -23@@j1", "int  k = b & 0xFF;        // 233@@j2"],
+  c: ["char c = (char)0xE9;      // é in Latin-1@@c0", "int  i = c;               // -23@@c1", "", "int counts[256];@@n0", "counts[c]++;              // counts[-23]@@n1", "",
+    "unsigned char uc = 0xE9;@@u0", "int i = uc;               // 233@@u1", "counts[(unsigned char)c]++;   // 0..255@@u2", "", "int8_t   small = -5;@@s0", "uint32_t w = small;       // 4294967291@@s1"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    bitRow(a, "v", "c", "c", "char (signed)", 0xE9, 8, { signed: true });
+    a.step("c0", "c = 0xE9", "The byte for é in Latin-1. Its top bit is 1, and <code>char</code> is signed on x86-64, so it means −23.");
+    bitRow(a, "v", "i", "i", "int", -23, 32, { signed: true });
+    markBits(a, "i", bitIdx(32, 8, 31), "ext");
+    a.step("c1", "int i = c: bit 7 is copied into bits 8–31",
+      "Widening a signed value sign-extends it, so −23 stays −23: <code>0xFFFFFFE9</code>. The hardware does what the LC-3 did when it copied bit 4 of an imm5 into bits 5–15.", "j1");
+    a.region("arr", "counts on the stack", "stack", "int counts[256]");
+    a.row("arr", { id: "cnt", name: "counts", type: "int[256]", bytes: J(7), sub: "", disp: ["…", "?", "…", "0", "0", "…", "0"], subs: ["", "[-23]", "", "[0]", "[1]", "", "[255]"], size: 7,
+      groups: [{ from: 0, to: 2, label: "before the array", bad: true }, { from: 3, to: 6, label: "the array" }] });
+    a.k("cnt", [0, 2, 5], "ghost"); a.t("cnt", 1, "boom");
+    a.step(["n0", "n1"], "counts[c]++ writes to counts[−23]",
+      "92 bytes before the start of the array: an out-of-bounds write from one character of input. Bytes from files, the network, and any non-ASCII text do this. (Not run.)");
+    a.dropRegion("arr");
+    setBits(a, "c", 0xE9, 8, { signed: false, type: "unsigned char" });
+    setBits(a, "i", 233, 32, { signed: true });
+    markBits(a, "i", bitIdx(32, 8, 31), "zx");
+    a.step(["u0", "u1", "u2"], "As unsigned char, widening fills with 0s",
+      "Zero extension: 233. Treat raw bytes as <code>unsigned char</code> or <code>uint8_t</code>, or cast at the index: <code>counts[(unsigned char)c]</code> is always 0–255. Java has the same trap; <code>b &amp; 0xFF</code> is its version of the cast.", "j2");
+    a.dropRow("c").dropRow("i");
+    bitRow(a, "v", "sm", "small", "int8_t", -5, 8, { signed: true });
+    bitRow(a, "v", "w", "w", "uint32_t", -5, 32);
+    markBits(a, "w", bitIdx(32, 8, 31), "ext");
+    a.step(["s0", "s1"], "int8_t −5 into a uint32_t: 4,294,967,291",
+      "Sign-extended to 32 bits first (still −5), then read as unsigned. The extension is right for the signed value and wrong for what the code meant.");
+    return a.steps;
+  }
+});
+
+/* ---- missing sign extension (slide 13) ---- */
+SC.push({
+  id: "nosext", group: "Sign extension", label: "When it does not happen", slide: "slide 13",
+  title: "…and when you needed it, it does not happen",
+  blurb: "Built from unsigned bytes, bit 15 of a 16-bit value is just a bit in a 32-bit int. A cast to int16_t says where the sign bit is.",
+  c: ["// two bytes from a file: a 16-bit -1", "unsigned char p[2] = {0xFF, 0xFF};@@p0", "", "int v = p[0] | p[1] << 8;     // 65535@@p1", "", "int v = (int16_t)(p[0] | p[1] << 8);  // -1@@p2", "",
+    "unsigned char f = 0xF0;       // a signed@@f0", "int x = f;                    // 240@@f1", "int x = (int8_t)f;            // -16@@f2"],
+  build() {
+    const a = rec(this);
+    a.region("m", "The file's bytes", "heap", "little-endian: low byte first");
+    a.row("m", { id: "p", name: "p", type: "unsigned char[2]", bytes: [0xFF, 0xFF], fmt: "hex", sub: "idx" });
+    a.region("v", "Bits", "stack", "");
+    a.step("p0", "Two bytes: a 16-bit −1", "The file stored −1 as a 16-bit two's complement value.");
+    bitRow(a, "v", "hi", "p[1] << 8", "int", 0xFF00, 32, { signed: true });
+    a.step("p1", "p[1] is promoted to int, then shifted", "An unsigned char widens with zeros: 255, then <code>0x0000FF00</code>.");
+    bitRow(a, "v", "v", "v", "int", 0xFFFF, 32, { signed: true });
+    markBits(a, "v", bitIdx(32, 16, 31), "zx"); a.t("v", 16, "cur");
+    a.step("p1", "OR in p[0]: 65,535, not −1", "Bit 15 is 1, but in a 32-bit <code>int</code> bit 15 is an ordinary bit. The sign bit is bit 31, and it is 0.");
+    a.dropRow("hi");
+    bitRow(a, "v", "h", "(int16_t)…", "int16_t", -1, 16, { signed: true });
+    setBits(a, "v", -1, 32, { signed: true }); markBits(a, "v", bitIdx(32, 16, 31), "ext");
+    a.step("p2", "Cast to int16_t first, then widen: −1",
+      "The cast tells the compiler the value has 16 bits, so bit 15 is the sign. Widening to <code>int</code> then copies it into bits 16–31, as SEXT does.");
+    a.dropRow("h").dropRow("v").dropRegion("m");
+    bitRow(a, "v", "f", "f", "unsigned char", 0xF0, 8);
+    bitRow(a, "v", "x", "x", "int", 240, 32, { signed: true });
+    markBits(a, "x", bitIdx(32, 8, 31), "zx");
+    a.step(["f0", "f1"], "An 8-bit signed field: 240, not −16", "As <code>unsigned char</code>, it widens with zeros.");
+    setBits(a, "x", -16, 32, { signed: true }); markBits(a, "x", bitIdx(32, 8, 31), "ext");
+    a.step("f2", "(int8_t)f: −16", "Say what width the value really has. Decode binary formats with the exact-width types in <code>&lt;stdint.h&gt;</code>: <code>int16_t</code>, <code>uint32_t</code> and the rest.");
+    return a.steps;
+  }
+});
+
+/* ---- getchar (slide 14) ---- */
+SC.push({
+  id: "getchar", group: "Sign extension", label: "char c = getchar()", slide: "slide 14",
+  title: "char c = getchar() stops at the byte 0xFF",
+  blurb: "getchar returns 257 different values: 0–255 for a byte and −1 for EOF. A char holds 256, so two of them collide.",
+  c: ["char c;@@a0", "while ((c = getchar()) != EOF)@@a1", "    n++;@@a2", "// input: a b 0xFF c d", "", "int c;@@b0", "while ((c = getchar()) != EOF)@@b1", "    n++;@@b2"],
+  build() {
+    const a = rec(this);
+    a.region("in", "Input", "ro", "five bytes");
+    a.row("in", { id: "in", name: "stdin", type: "", bytes: [0x61, 0x62, 0xFF, 0x63, 0x64], sub: "hex" });
+    a.region("v", "Bits", "stack", "");
+    const run = (asInt) => {
+      let n = 0;
+      const bytes = [0x61, 0x62, 0xFF, 0x63, 0x64];
+      for (let k = 0; k <= bytes.length; k++) {
+        const g = k < bytes.length ? bytes[k] : -1;
+        a.unpin("next"); if (k < bytes.length) a.pin("in", k, "next");
+        a.dropRow("g"); a.dropRow("c");
+        bitRow(a, "v", "g", "getchar()", "int", g, 32, { signed: true });
+        const cv = asInt ? g : Number(Sx(g, 8));
+        if (asInt) bitRow(a, "v", "c", "c", "int", cv, 32, { signed: true });
+        else { bitRow(a, "v", "c", "c", "char", g, 8, { signed: true }); }
+        const eof = cv === -1;
+        if (!eof) n++;
+        a.v("n", n, "bytes counted", eof ? "" : "hl");
+        a.v("c != EOF", `${cv} != -1 → ${eof ? "false" : "true"}`, eof ? "loop stops" : "", eof ? (k < bytes.length ? "bad" : "ok") : "");
+        if (k < 2 && !asInt) a.step(["a1", "a2"], `Byte '${String.fromCharCode(g)}': ${g}`, k === 0 ? "getchar returns the byte as an int 0–255. Stored in a char it is still 97, and 97 is not −1." : "Counted.");
+        else if (!asInt) {
+          a.t("c", range(0, 8), "cur");
+          a.step("a1", "Byte 0xFF: stored in a char it becomes −1",
+            "getchar returned 255. A signed char cannot hold 255: its 8 bits read as −1, and in the comparison <code>c</code> widens back to −1, which is <code>EOF</code>. The loop stopped after <b>2</b> bytes. With unsigned char, <code>EOF</code> would become 255 and never equal −1: the loop would never end.");
+          return;
+        } else if (k === 2) a.step(["b1", "b2"], "Byte 0xFF in an int: 255", "255 is not −1, so it is counted like any other byte.");
+        else if (eof) a.step("b1", "End of input: −1, and the loop stops", "All <b>5</b> bytes counted. The result of <code>getchar</code>, <code>fgetc</code> and <code>getc</code> goes in an <code>int</code>. Check for <code>EOF</code> first, then convert to <code>char</code>.");
+        else a.step(["b1", "b2"], `Byte '${String.fromCharCode(g)}': ${g}`, k === 0 ? "Now <code>c</code> is an <code>int</code>, the same type getchar returns." : "Counted.");
+      }
+    };
+    run(false);
+    a.dropRow("g").dropRow("c").clearVars().unpin("next");
+    a.step(["b0"], "The fix: int c", "The same five bytes again.");
+    run(true);
+    return a.steps;
+  }
+});
+
+/* ---- checked arithmetic (slide 17), with your own numbers ---- */
+SC.push({
+  id: "checked", group: "Defenses", label: "Check before you compute", slide: "slide 17",
+  title: "Check before you compute — never after",
+  blurb: "Rearrange the test so it cannot overflow, or let the compiler's builtin do the add and report overflow.",
+  params: [{ k: "a", label: "a =", v: "2147483000", max: 12, num: true }, { k: "b", label: "b =", v: "1000", max: 12, num: true }],
+  presets: [["2147483000", "1000"], ["2", "3"], ["-2147483000", "-1000"], ["2147483647", "1"], ["-5", "2147483647"]],
+  presetText: (p) => "a = " + p[0] + ", b = " + p[1],
+  hint: "Any two ints, from −2147483648 to 2147483647.",
+  java: ["int r = Math.addExact(a, b);  // throws on overflow@@j"],
+  c: ["// addition: a + b would exceed INT_MAX?", "if (b > 0 && a > INT_MAX - b) return -1;@@p", "if (b < 0 && a < INT_MIN - b) return -1;@@n", "int r = a + b;                // safe now@@r", "",
+    "// gcc and clang: the builtin does both", "int r;", "if (__builtin_add_overflow(a, b, &r)) return -1;@@bi"],
+  build(p) {
+    const a = rec(this);
+    let A, B;
+    try { A = BigInt(p.a.trim()); B = BigInt(p.b.trim()); } catch (e) { A = null; }
+    if (A === null || A > INT_MAX || A < INT_MIN || B > INT_MAX || B < INT_MIN) {
+      a.step(null, "Try other numbers", "Both values must be <code>int</code>s: from −2147483648 to 2147483647.");
+      return a.steps;
+    }
+    const sum = A + B, over = sum > INT_MAX || sum < INT_MIN;
+    a.region("v", "Bits", "stack", "32-bit int");
+    bitRow(a, "v", "a", "a", "int", A, 32, { signed: true });
+    bitRow(a, "v", "b", "b", "int", B, 32, { signed: true });
+    a.step(null, `a + b = ${cm(sum)} in true arithmetic`, over ? `That is outside the <code>int</code> range (−2,147,483,648 to 2,147,483,647). Computing it in C would be undefined behavior, so the check must decide without computing it.` : "That fits in an <code>int</code>. Watch the checks agree.");
+    if (B > 0n) {
+      bitRow(a, "v", "lim", "INT_MAX - b", "b > 0: cannot overflow", INT_MAX - B, 32, { signed: true });
+      a.v("a > INT_MAX - b", `${cm(A)} > ${cm(INT_MAX - B)} → ${A > INT_MAX - B}`, A > INT_MAX - B ? "would overflow: return -1" : "safe", A > INT_MAX - B ? "bad" : "ok");
+      a.step("p", "b > 0: compare a with INT_MAX − b", "Subtracting a positive <code>b</code> from <code>INT_MAX</code> always stays in range, so this test can never overflow itself.");
+    } else if (B < 0n) {
+      bitRow(a, "v", "lim", "INT_MIN - b", "b < 0: cannot overflow", INT_MIN - B, 32, { signed: true });
+      a.v("a < INT_MIN - b", `${cm(A)} < ${cm(INT_MIN - B)} → ${A < INT_MIN - B}`, A < INT_MIN - B ? "would overflow: return -1" : "safe", A < INT_MIN - B ? "bad" : "ok");
+      a.step(["p", "n"], "b < 0: compare a with INT_MIN − b", "Subtracting a negative <code>b</code> from <code>INT_MIN</code> moves up, toward zero: always in range.");
+    } else {
+      a.v("b == 0", "neither test applies", "safe", "ok");
+      a.step(["p", "n"], "b is 0", "Adding 0 cannot overflow.");
+    }
+    a.dropRow("lim");
+    if (!over) {
+      bitRow(a, "v", "r", "r", "int", sum, 32, { signed: true });
+      a.step("r", `r = ${cm(sum)}`, "Both checks passed, so the addition is safe.");
+    }
+    bitRow(a, "v", "r", "r", "int", Sx(sum, 32), 32, { signed: true });
+    a.v("__builtin_add_overflow", over ? "true" : "false", over ? "r holds the wrapped value" : "r = " + cm(sum), over ? "bad" : "ok");
+    a.step("bi", "The builtin does the add and reports overflow",
+      (over ? `It returns true and stores the wrapped result, ${cm(Sx(sum, 32))}, without undefined behavior. ` : "It returns false and stores the sum. ") +
+      "C23 standardizes the same thing as <code>ckd_add</code> in <code>&lt;stdckdint.h&gt;</code> (gcc 14 and later). Java's <code>Math.addExact</code> throws <i>ArithmeticException: integer overflow</i>.", "j");
+    return a.steps;
+  }
+});
+
+/* ---- practice 1 (slide 15) ---- */
+SC.push({
+  id: "p1-mixed", group: "Practice, part 1", label: "1 Mixed signs", slide: "slide 15",
+  title: "Practice 1: mixed signs",
+  blurb: "Give both results and explain each with the conversion rule. Which flag would have warned you?",
+  c: ["unsigned x = 5;@@0", "int y = -3;@@1", "x + y > 0     // ?@@2", "y < x         // ?@@3"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    bitRow(a, "v", "x", "x", "unsigned", 5, 32);
+    bitRow(a, "v", "y", "y", "int", -3, 32, { signed: true });
+    a.step(["0", "1"], "Predict before you step", "Write down both answers first.");
+    setBits(a, "y", -3, 32, { signed: false, type: "converted to unsigned" }); a.t("y", range(0, 32), "cur");
+    a.step("2", "x + y: y converts to unsigned", "Same bits, read as 4,294,967,293.");
+    bitRow(a, "v", "s", "x + y", "unsigned", 2, 32);
+    a.v("x + y > 0", "2 > 0 → 1", "true, by luck", "ok");
+    a.step("2", "4,294,967,293 + 5 wraps to 2", "The true sum, 4,294,967,298, needs 33 bits; the low 32 bits are 2. And 2 &gt; 0, so the answer is 1. It looks right only because the wrap happens to land on the right number.");
+    a.dropRow("s");
+    a.v("y < x", "4294967293 < 5 → 0", "false", "bad");
+    a.step("3", "y < x: 4,294,967,293 < 5 is false", "The comparison converts <code>y</code> the same way. <code>-Wextra</code> (<code>-Wsign-compare</code>) warns about it; <code>-Wall</code> does not.");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p1-rev", group: "Practice, part 1", label: "2 Reverse it", slide: "slide 15",
+  title: "Practice 1: reverse it",
+  blurb: "What happens for \"abc\"? For \"\"? Rewrite the loop so both work.",
+  c: ["void rev(const char *s) {", "  for (size_t i = strlen(s) - 1;@@0", "       i >= 0; i--)@@1", "    putchar(s[i]);@@2", "}", "", "for (size_t i = strlen(s); i-- > 0; )   // fix@@f", "    putchar(s[i]);"],
+  build() {
+    const a = rec(this);
+    a.region("s", "s", "ro", "");
+    a.row("s", { id: "s", name: "s", type: '"abc"', bytes: Z("abc"), sub: "idx" });
+    a.region("v", "Bits", "stack", "");
+    a.step(null, "Predict before you step", "First \"abc\", then \"\".");
+    bitRow(a, "v", "i", "i", "size_t", 2, 64);
+    for (let k = 2; k >= 0; k--) {
+      setBits(a, "i", k); a.unpin("i"); a.pin("s", k, "i"); a.outAdd("cba"[2 - k]);
+      a.step(k === 2 ? ["0", "2"] : ["1", "2"], `i = ${k}: print '${"abc"[k]}'`, k === 2 ? "<code>strlen(s) - 1</code> is 2." : "");
+    }
+    setBits(a, "i", -1); a.unpin("i"); a.t("i", range(0, 64), "cur");
+    a.step("1", "i-- from 0 wraps, and i >= 0 is still true",
+      "It printed <code>cba</code> and keeps going: <code>s[18446744073709551615]</code> reads far outside the string. Undefined behavior, typically a crash. gcc <code>-Wextra</code> warns that the comparison is always true.");
+    a.dropRegion("s").clearOut();
+    a.region("e", "s", "ro", ""); a.row("e", { id: "e", name: "s", type: '""', bytes: [0], sub: "idx" });
+    a.step("0", "For \"\": strlen(s) − 1 is already the huge value", "The very first <code>putchar</code> reads outside the string.");
+    setBits(a, "i", 0);
+    a.step("f", "The fix: for (size_t i = strlen(s); i-- > 0; )", "The test sees the old value, so the body gets 2, 1, 0 for \"abc\", and nothing at all for \"\": the first test sees 0.");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p1-bytes", group: "Practice, part 1", label: "3 Byte sums", slide: "slide 15",
+  title: "Practice 1: byte sums",
+  blurb: "Give s and t. Why is t not 44, when both operands are unsigned char?",
+  c: ["unsigned char a = 200, b = 100;@@0", "unsigned char s = a + b;@@1", "int t = a + b;@@2"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    bitRow(a, "v", "a", "a", "unsigned char", 200, 8);
+    bitRow(a, "v", "b", "b", "unsigned char", 100, 8);
+    a.step("0", "Predict before you step", "Two bytes.");
+    bitRow(a, "v", "sum", "a + b", "int: both promoted first", 300, 32, { signed: true });
+    a.step(["1", "2"], "a + b is computed in int: 300", "The integer promotions widen both operands to <code>int</code> before the addition, so nothing wraps.");
+    bitRow(a, "v", "s", "s", "unsigned char", 44, 8);
+    markBits(a, "sum", bitIdx(32, 8, 31), "drop");
+    a.step("1", "s keeps the low 8 bits: 44", "300 is <code>0x12C</code>; the low byte is <code>0x2C</code> = 44.");
+    bitRow(a, "v", "t", "t", "int", 300, 32, { signed: true });
+    a.step("2", "t keeps all of it: 300", "The truncation happens only when the result is stored into the narrow type.");
+    return a.steps;
+  }
+});
+
+/* ---- practice 2 (slide 20) ---- */
+SC.push({
+  id: "p2-size", group: "Practice, part 2", label: "1 Fix the size", slide: "slide 20",
+  title: "Practice 2: fix the size",
+  blurb: "Which input makes this overflow the buffer? Fix it with a check before the malloc, or with calloc.",
+  c: ["unsigned n = read_u32(f);@@0", "int *a = malloc(n * 4u);@@1", "for (unsigned i=0; i<n; i++)@@2", "  a[i] = read_i32(f);@@3", "",
+    "if (n > SIZE_MAX / sizeof *a) return -1;   // fix@@4", "a = malloc(n * sizeof *a);@@5", "if (a == NULL) return -1;@@6"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    a.step("0", "Predict before you step", "Which value of <code>n</code> makes <code>n * 4u</code> small?");
+    bitRow(a, "v", "n", "n", "unsigned", 1073741825n, 32);
+    bitRow(a, "v", "p", "n * 4u", "unsigned", 4, 32);
+    a.step(["0", "1"], "n = 1,073,741,825 makes n * 4u equal 4", "The product needs 33 bits; the top one is dropped. <code>malloc(4)</code> returns a 4-byte block, and the loop writes about 4 GiB past it.");
+    a.dropRow("p");
+    a.v("n * sizeof *a", "4,294,967,300", "computed in 64-bit size_t", "ok");
+    a.step(["4", "5", "6"], "The fix", "Check first, multiply by <code>sizeof *a</code> (a <code>size_t</code>), and check for <code>NULL</code>. Or <code>a = calloc(n, sizeof *a);</code>. A real program should also bound <code>n</code> by the size of the file.");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p2-check", group: "Practice, part 2", label: "2 The check that is never true", slide: "slide 20",
+  title: "Practice 2: the check that is never true",
+  blurb: "Why can this check never fire? What should it test instead, and which flag points it out?",
+  c: ["size_t n = read_size();@@0", "if (n < 0)@@1", "  return -1;   // bad input@@2", "memcpy(dst, src, n);@@3", "", "if (n > sizeof dst) return -1;   // fix@@4"],
+  build() {
+    const a = rec(this);
+    a.region("v", "Bits", "stack", "");
+    a.step("0", "Predict before you step", "Suppose the input meant to say −1.");
+    bitRow(a, "v", "n", "n", "size_t", -1, 64);
+    a.step("0", "In a size_t, −1 is already 18446744073709551615", "The negative value the check was meant to catch has become a huge positive one before the check runs.");
+    a.v("n < 0", "always false", "unsigned is never negative", "bad");
+    a.out("warning: comparison of unsigned expression in '< 0' is always false [-Wtype-limits]", "er");
+    a.step(["1", "2"], "n < 0 can never fire", "gcc <code>-Wextra</code> points it out.");
+    a.step("3", "memcpy copies 18 quintillion bytes", "Straight past the end of <code>dst</code>.");
+    a.clearOut().clearVars().v("n > sizeof dst", "true", "rejected", "ok");
+    a.step("4", "Test against the real limit", "<code>if (n &gt; sizeof dst) return -1;</code>");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p2-get16", group: "Practice, part 2", label: "3 Write it", slide: "slide 20",
+  title: "Practice 2: get16",
+  blurb: "A signed 16-bit value stored big-endian, high byte first. For the bytes FF FE it must return −2.",
+  c: ["int16_t get16(const unsigned char *p) {", "  return (int16_t)(p[0] << 8 | p[1]);@@1", "}", "", "// without the cast:@@2", "//   p[0] << 8 | p[1]   is the int 65534@@3"],
+  build() {
+    const a = rec(this);
+    a.region("m", "The bytes", "heap", "big-endian: high byte first");
+    a.row("m", { id: "p", name: "p", type: "unsigned char[2]", bytes: [0xFF, 0xFE], fmt: "hex", sub: "idx" });
+    a.region("v", "Bits", "stack", "");
+    a.step(null, "Try writing it first", "Then step through one solution.");
+    bitRow(a, "v", "x", "p[0] << 8 | p[1]", "int", 0xFFFE, 32, { signed: true });
+    markBits(a, "x", bitIdx(32, 16, 31), "zx");
+    a.step(["2", "3"], "Without the cast: 65,534", "Built from unsigned bytes, bit 15 is just a bit in a 32-bit <code>int</code>.");
+    bitRow(a, "v", "r", "(int16_t)…", "int16_t", -2, 16, { signed: true });
+    a.step("1", "With the cast: −2", "The cast to <code>int16_t</code> is what makes bit 15 a sign bit. Returned as an <code>int16_t</code>, and widened by the caller with sign extension.");
+    return a.steps;
+  }
+});
+
+/* ===================== UI ===================== */
+if (typeof document !== "undefined") (function () {
+  const $ = (id) => document.getElementById(id);
+  let cur = 0, steps = [], si = 0, timer = null, params = {};
+  let prevMap = new Map();
+
+  function hiCode(line) {
+    let s = line.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    let code = s, cm = "";
+    const k = s.indexOf("//");
+    if (k >= 0) { code = s.slice(0, k); cm = s.slice(k); }
+    code = code.replace(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(char|int|long|short|signed|size_t|const|for|if|while|return|unsigned|sizeof|NULL|byte|int8_t|int16_t|uint8_t|uint32_t)\b/g,
+      (m, str, kw) => str ? '<span class="str">' + str + "</span>" : '<span class="kw">' + kw + "</span>");
+    return code + (cm ? '<span class="cm">' + cm + "</span>" : "");
+  }
+
+  function buildTabs() {
+    const groups = [];
+    SC.forEach((sc, i) => {
+      let g = groups.find((x) => x.name === sc.group);
+      if (!g) groups.push((g = { name: sc.group, items: [] }));
+      g.items.push(i);
+    });
+    $("tabs").innerHTML = groups.map((g) =>
+      '<div class="tg"><span class="tgl">' + esc(g.name) + '</span><div class="tgb">' +
+      g.items.map((i) => '<button class="tab" role="tab" data-i="' + i + '" id="tab-' + SC[i].id + '">' + esc(SC[i].label) + "<small>" + esc(SC[i].slide.replace("slides ", "").replace("slide ", "")) + "</small></button>").join("") +
+      "</div></div>").join("");
+    $("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) load(+b.dataset.i); });
+  }
+
+  function load(i, keep) {
+    stop();
+    cur = i;
+    const sc = SC[i];
+    if (!keep) params = Object.fromEntries((sc.params || []).map((p) => [p.k, p.v]));
+    steps = sc.build(params);
+    si = 0; prevMap = new Map();
+    document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.i === i)));
+    try { history.replaceState(null, "", "#" + sc.id); } catch (e) {}
+    $("scTitle").innerHTML = esc(sc.title) + '<span class="sl">' + esc(sc.slide) + "</span>";
+    $("scBlurb").textContent = sc.blurb;
+    // params
+    const pp = $("paramPanel");
+    if (sc.params) {
+      pp.classList.remove("hidden");
+      $("params").innerHTML = sc.params.map((p) =>
+        '<label>' + esc(p.label) + (p.num ? ' ' : ' "') + '<input data-k="' + p.k + '" maxlength="' + (p.max || 12) + '" spellcheck="false" value="' + esc(params[p.k]) + '">' + (p.num ? '' : '"') + '</label>').join(" ") +
+        ' <button class="btn primary sm" id="runBtn">Run</button>';
+      $("presets").innerHTML = (sc.presets || []).map((pr, j) =>
+        '<button class="btn sm mono" data-j="' + j + '">' + (sc.presetText ? esc(sc.presetText(pr)) : pr.map((x) => '"' + esc(x) + '"').join(" vs ")) + "</button>").join("");
+      $("paramHint").textContent = sc.hint || "";
+      const run = () => { document.querySelectorAll("#params input").forEach((inp) => (params[inp.dataset.k] = inp.value)); load(cur, true); };
+      $("runBtn").onclick = run;
+      document.querySelectorAll("#params input").forEach((inp) => inp.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); }));
+      $("presets").onclick = (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        const pr = sc.presets[+b.dataset.j];
+        sc.params.forEach((p, j) => (params[p.k] = pr[j]));
+        load(cur, true);
+      };
+    } else pp.classList.add("hidden");
+    // code
+    let html = "";
+    if (sc.java) html += '<p class="lang j">Java</p><div class="code" id="codeJ">' + parseCode(sc.java).text.map((l) => '<div class="ln">' + (hiCode(l) || " ") + "</div>").join("") + "</div>";
+    html += (sc.java ? '<p class="lang">C</p>' : '<p class="lang">C</p>') + '<div class="code" id="codeC">' + parseCode(sc.c).text.map((l) => '<div class="ln">' + (hiCode(l) || " ") + "</div>").join("") + "</div>";
+    $("codeWrap").innerHTML = html;
+    render(false);
+  }
+
+  function cellDisp(row, c) {
+    if (c.d != null) return c.d;
+    const b = c.b;
+    if (b == null) return "?";
+    if (row.fmt === "hex") return h2(b);
+    if (b === 0) return "\\0";
+    if (b === 10) return "\\n";
+    if (b === 32) return "␣";
+    if (b > 32 && b < 127) return String.fromCharCode(b);
+    return h2(b);
+  }
+  function cellSub(row, c, i) {
+    if (c.s != null) return c.s;
+    if (row.sub === "idx") return String(i);
+    if (row.sub === "code") return c.b == null ? "" : String(c.b);
+    if (row.sub === "hex") return c.b == null ? "" : h2(c.b);
+    return "";
+  }
+
+  function renderRow(row, reg, flash, newMap) {
+    const lab = '<div class="mlab"><span class="mn">' + esc(row.name) + "</span>" + (row.type ? '<span class="mt">' + esc(row.type) + "</span>" : "") +
+      (row.addr ? '<span class="ma">' + row.addr + "</span>" : "") + "</div>";
+    let body = "";
+    if (row.cells.length) {
+      const n = row.wrap ? Math.min(row.wrap, row.cells.length) : row.cells.length;
+      const marks = {};
+      row.pins.forEach(([i, l]) => (marks[i] = marks[i] || []).push('<span class="pm pin">' + esc(l) + "</span>"));
+      row.tm.forEach(([i, l]) => (marks[i] = marks[i] || []).push('<span class="pm">' + esc(l) + "</span>"));
+      body += '<div class="cells" style="--n:' + n + '">';
+      row.cells.forEach((c, i) => {
+        const d = cellDisp(row, c);
+        const key = reg.id + "/" + row.id + "/" + i;
+        newMap.set(key, d + "|" + c.k);
+        const changed = flash && prevMap.has(key) && prevMap.get(key) !== d + "|" + c.k;
+        const cls = ["cell", c.k, c.t,
+          c.b == null && c.d == null ? "junk" : "",
+          c.b === 0 && c.d == null && row.fmt !== "hex" ? "nul" : "",
+          d.length > 1 && d !== "\\0" && d !== "\\n" ? "hx" : "",
+          changed ? "chg" : ""].filter(Boolean).join(" ");
+        body += '<div class="cw' + (i >= row.size ? " bey" : "") + '"><div class="mk">' + (marks[i] || []).join("") + '</div><div class="' + cls + '">' + esc(d) +
+          '</div><div class="sb">' + esc(cellSub(row, c, i)) + "</div></div>";
+      });
+      if (row.groups && !row.wrap) row.groups.forEach((g) => {
+        body += '<div class="grp' + (g.bad ? " bad" : "") + '" style="grid-column:' + (g.from + 1) + " / " + (g.to + 2) + '">' + esc(g.label) + "</div>";
+      });
+      body += "</div>";
+    }
+    if (row.note) body += '<div class="mnote">' + row.note + "</div>";
+    return '<div class="mrow ' + (row.cls || "") + '">' + lab + "<div>" + body + "</div></div>";
+  }
+
+  function render(flash) {
+    const st = steps[si];
+    document.querySelectorAll("#codeC .ln").forEach((el, i) => el.classList.toggle("focus", st.cl.includes(i)));
+    document.querySelectorAll("#codeJ .ln").forEach((el, i) => el.classList.toggle("focus", st.jl.includes(i)));
+    const newMap = new Map();
+    $("mem").innerHTML = st.regions.length ? st.regions.map((reg) =>
+      '<section class="reg k-' + reg.kind + '"><div class="rh"><span>' + esc(reg.name) + '</span><span class="rt">' + esc(reg.tag) + "</span></div>" +
+      reg.rows.map((r) => renderRow(r, reg, flash, newMap)).join("") + "</section>").join("")
+      : '<p class="hint">No C memory yet: this step is about the Java side.</p>';
+    prevMap = newMap;
+    $("vars").innerHTML = st.vars.map((v) =>
+      '<div class="var ' + v.cls + '"><span class="vn">' + esc(v.n) + '</span><span class="vv">' + esc(v.v) + "</span>" + (v.type ? '<span class="vt">' + esc(v.type) + "</span>" : "") + "</div>").join("");
+    const out = $("out");
+    if (st.out.length) {
+      out.classList.remove("hidden");
+      out.innerHTML = st.out.map((o) => '<div class="' + o.cls + '">' + (esc(o.t) || "&nbsp;") + "</div>").join("");
+    } else out.classList.add("hidden");
+    $("count").textContent = "Step " + (si + 1) + " of " + steps.length;
+    $("ntitle").innerHTML = st.title;
+    $("nmsg").innerHTML = st.text;
+    $("backBtn").disabled = si === 0;
+    $("stepBtn").disabled = si === steps.length - 1;
+    $("playBtn").textContent = timer ? "❚❚ Pause" : si === steps.length - 1 ? "↺ Replay" : "▶ Play";
+  }
+
+  function go(n) { const t = Math.max(0, Math.min(steps.length - 1, n)); const fwd = t === si + 1; si = t; render(fwd); }
+  function stop() { if (timer) { clearTimeout(timer); timer = null; } }
+  function tick() {
+    if (si >= steps.length - 1) { stop(); render(false); return; }
+    go(si + 1);
+    timer = setTimeout(tick, 2600 / +$("speed").value);
+    $("playBtn").textContent = "❚❚ Pause";
+  }
+  function play() {
+    if (timer) { stop(); render(false); return; }
+    if (si >= steps.length - 1) { si = 0; render(false); }
+    timer = setTimeout(tick, 900 / +$("speed").value);
+    render(false);
+  }
+
+  $("resetBtn").onclick = () => { stop(); go(0); };
+  $("backBtn").onclick = () => { stop(); go(si - 1); };
+  $("stepBtn").onclick = () => { stop(); go(si + 1); };
+  $("playBtn").onclick = play;
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight") { stop(); go(si + 1); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { stop(); go(si - 1); e.preventDefault(); }
+    else if (e.key === " ") { if (e.target.closest("button")) return; play(); e.preventDefault(); }
+    else if (e.key === "r" || e.key === "R") { stop(); go(0); }
+  });
+  window.addEventListener("hashchange", () => { const i = SC.findIndex((s) => "#" + s.id === location.hash); if (i >= 0 && i !== cur) load(i); });
+
+  buildTabs();
+  let start = 0;
+  try { const i = SC.findIndex((s) => "#" + s.id === location.hash); if (i >= 0) start = i; } catch (e) {}
+  load(start);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linked Lists, Step by Step</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Lecture 22 walk-throughs: code on the left, boxes and arrows on the right, narration + step controls underneath */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --ink: #18202c; --muted: #586274; --line: #d6dce5; --empty: #eaeef3;
+  --accent: #d6455d; --ok: #1f8a5a; --ok-soft: #d9f2e6; --bad: #c9334c; --bad-soft: #fbe1e5; --bad-ink: #ffffff;
+  --focus-line: #fff4d6; --warn: #b7791f; --warn-soft: #fdf0d5;
+  --pad-a: #e2e6ec; --pad-b: #f7f8fa;
+  --t-stack: #3c7dd9; --t-heap: #1f8a5a; --t-java: #7a5cd6;
+  --node-fill: #e8f1fb; --node-stroke: #3c7dd9; --str-fill: #edf7f1; --str-stroke: #1f8a5a;
+  --arrow: #3a4558; --nul: #3a4558; --nul-ink: #ffffff;
+  --term-bg: #18202c; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f131a; --panel: #171c25; --ink: #e5e9f0; --muted: #9aa4b5; --line: #2b3342; --empty: #1e2430;
+    --accent: #ff6b81; --ok: #4cc98f; --ok-soft: #143222; --bad: #ff6b81; --bad-soft: #3a1820; --bad-ink: #0f131a;
+    --focus-line: #2c2a1c; --warn: #e0a84a; --warn-soft: #33290f;
+    --pad-a: #262d3a; --pad-b: #1b212b;
+    --t-stack: #6fa6f0; --t-heap: #4cc98f; --t-java: #a891ec;
+    --node-fill: #16263a; --node-stroke: #6fa6f0; --str-fill: #15291f; --str-stroke: #4cc98f;
+    --arrow: #b4bdcc; --nul: #8691a5; --nul-ink: #0f131a;
+    --term-bg: #0a0d12; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f131a; --panel: #171c25; --ink: #e5e9f0; --muted: #9aa4b5; --line: #2b3342; --empty: #1e2430;
+  --accent: #ff6b81; --ok: #4cc98f; --ok-soft: #143222; --bad: #ff6b81; --bad-soft: #3a1820; --bad-ink: #0f131a;
+  --focus-line: #2c2a1c; --warn: #e0a84a; --warn-soft: #33290f;
+  --pad-a: #262d3a; --pad-b: #1b212b;
+  --t-stack: #6fa6f0; --t-heap: #4cc98f; --t-java: #a891ec;
+  --node-fill: #16263a; --node-stroke: #6fa6f0; --str-fill: #15291f; --str-stroke: #4cc98f;
+  --arrow: #b4bdcc; --nul: #8691a5; --nul-ink: #0f131a;
+  --term-bg: #0a0d12; --term-ink: #e5e9f0; --term-err: #ff9aa9;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--font-sans); }
+.wrap {
+  max-width: 1360px; margin: 0 auto; padding-block: 24px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px;
+}
+header h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 84ch; }
+code, .mono { font-family: var(--font-mono); }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.tg { display: flex; flex-direction: column; gap: 4px; }
+.tgl { font: 600 .68rem var(--font-sans); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.tgb { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { font: 500 .9rem var(--font-sans); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab small { opacity: .6; margin-left: 6px; font-family: var(--font-mono); font-size: .72rem; }
+
+.schead h2 { margin: 0; font-size: 1.3rem; }
+.schead h2 .sl { font: 500 .8rem var(--font-mono); color: var(--muted); margin-left: 10px; vertical-align: 2px; }
+.schead p { margin: 2px 0 0; color: var(--muted); max-width: 92ch; }
+
+.main { display: grid; grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.panel h3.ph { margin: 0 0 8px; font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+.left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+.code { font: 500 .82rem/1.7 var(--font-mono); overflow-x: auto; white-space: pre; }
+.code .ln { padding: 0 8px; border-radius: 4px; min-height: 1.7em; }
+.code .ln.focus { background: var(--focus-line); box-shadow: inset 3px 0 0 var(--warn); }
+.code .cm { color: var(--muted); font-weight: 400; }
+.code .kw { font-weight: 600; }
+.code .str { color: var(--ok); }
+.lang { font: 600 .68rem var(--font-sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 2px; }
+.lang.j { color: var(--t-java); }
+.code + .lang { margin-top: 12px; }
+
+.vars { display: flex; flex-wrap: wrap; gap: 8px; }
+.vars:empty::before { content: "—"; color: var(--muted); }
+.var { border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; font-family: var(--font-mono); background: var(--panel); }
+.var .vn { font-weight: 600; font-size: .9rem; margin-right: 8px; }
+.var .vv { font-weight: 600; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.var .vt { display: block; font-size: .7rem; color: var(--muted); }
+.var.hl { animation: flash 1.1s ease both; border-color: var(--accent); }
+.var.bad { border-color: var(--bad); background: var(--bad-soft); }
+.var.bad .vt { color: var(--bad); }
+.var.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+/* the diagram */
+.dgwrap { margin-top: 12px; overflow-x: auto; }
+svg.dg { display: block; width: 100%; height: auto; font-family: var(--font-mono); }
+.dg .lanel { font: 600 11px var(--font-sans); letter-spacing: .08em; fill: var(--muted); }
+.dg .cellr { fill: var(--node-fill); stroke: var(--node-stroke); stroke-width: 1.5; }
+.dg .str .cellr { fill: var(--str-fill); stroke: var(--str-stroke); }
+.dg .str .cellr.nul { fill: var(--nul); stroke: var(--nul); }
+.dg .str text.nul { fill: var(--nul-ink); font-size: 10px; }
+.dg .freed .cellr { fill: url(#hatch); stroke: var(--bad); stroke-dasharray: 4 3; }
+.dg .leaked .cellr { stroke: var(--bad); stroke-width: 3; }
+.dg text.val { font-size: 15px; font-weight: 600; fill: var(--ink); text-anchor: middle; }
+.dg text.q { fill: var(--muted); font-weight: 500; }
+.dg text.fk { font-size: 9px; fill: var(--muted); }
+.dg text.ad { font-size: 10px; fill: var(--muted); }
+.dg text.st { font: 600 11px var(--font-sans); fill: var(--bad); }
+.dg text.gb { font-size: 9px; fill: var(--bad); font-weight: 600; text-anchor: middle; }
+.dg .slash { stroke: var(--muted); stroke-width: 1.6; }
+.dg .dot { fill: var(--ink); }
+.dg .ar { fill: none; stroke: var(--arrow); stroke-width: 1.8; }
+.dg .ar.v { stroke: var(--t-stack); }
+.dg .ar.pp { stroke: var(--warn); stroke-width: 2.2; }
+.dg .ar.bad { stroke: var(--bad); stroke-dasharray: 5 4; }
+.dg .ar.chg { animation: arflash 1.3s ease both; }
+.dg .chg .cellr, .dg .cellr.chg { animation: cflash 1.3s ease both; }
+.dg .hot { fill: none; stroke: var(--warn); stroke-width: 3.5; rx: 6; }
+.dg .lbox rect.bg { fill: var(--panel); stroke: var(--t-stack); stroke-width: 1.5; }
+.dg .lbox .cellr { fill: var(--panel); stroke: var(--line); }
+.dg text.lt { font: 600 11px var(--font-mono); fill: var(--t-stack); }
+.dg text.ln { font-size: 13px; fill: var(--ink); font-weight: 600; }
+.dg .vbox rect { fill: var(--panel); stroke: var(--t-stack); stroke-width: 1.5; }
+.dg .vbox.pp rect { stroke: var(--warn); }
+.dg .vbox.bad rect { fill: var(--bad-soft); stroke: var(--bad); }
+.dg .vbox text.n { font-size: 13px; font-weight: 600; fill: var(--ink); text-anchor: middle; }
+.dg .vbox text.t { font-size: 9.5px; fill: var(--muted); text-anchor: middle; }
+.dg .vbox.bad text.t { fill: var(--bad); font-weight: 600; }
+.dg .vbox.chg rect { animation: cflash 1.3s ease both; }
+.dg .brk { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.dg text.bl { font-size: 10.5px; fill: var(--muted); text-anchor: middle; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .78rem; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 22px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; border: 1px solid var(--line); }
+
+.out { margin-top: 12px; border-radius: 8px; padding: 8px 12px; font: 500 .92rem var(--font-mono); background: var(--term-bg); color: var(--term-ink); white-space: pre-wrap; word-break: break-all; }
+.out .er { color: var(--term-err); }
+
+.narr { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.narr .count { font: 500 .75rem var(--font-mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.narr h4 { margin: 0; font-size: 1.25rem; line-height: 1.3; text-wrap: balance; }
+.narr p { margin: 0; font-size: 1.02rem; max-width: 84ch; }
+.narr code { background: var(--empty); padding: 0 4px; border-radius: 4px; font-size: .93em; }
+.narr a { color: var(--accent); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.btn { font: 500 .9rem var(--font-sans); padding: 7px 13px; border-radius: 6px; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.speed { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--muted); margin-left: auto; }
+.keys { font-size: .8rem; color: var(--muted); width: 100%; }
+kbd { font: 500 .75rem var(--font-mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--panel); }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+
+@keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes cflash { 0% { stroke: var(--accent); stroke-width: 4; } 100% { } }
+@keyframes arflash { 0% { stroke: var(--accent); stroke-width: 4; } 100% { } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (max-width: 560px) { header h1 { font-size: 1.4rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Linked lists, step by step</h1>
+    <p>Step through the code from Lecture 22 and watch the boxes and arrows change. Pick a topic, then use <kbd>→</kbd> / <kbd>←</kbd> or the buttons. Model: x86-64 Linux, gcc, glibc malloc; addresses are illustrative.</p>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Topics"></nav>
+
+  <div class="schead">
+    <h2 id="scTitle"></h2>
+    <p id="scBlurb"></p>
+  </div>
+
+  <div class="main">
+    <div class="left">
+      <section class="panel"><div id="codeWrap"></div></section>
+    </div>
+
+    <section class="panel">
+      <h3 class="ph">Values</h3>
+      <div class="vars" id="vars"></div>
+      <div class="dgwrap" id="dg"></div>
+      <div class="legend">
+        <span><i style="background:var(--node-fill);border-color:var(--node-stroke)"></i>a node on the heap (32-byte block)</span>
+        <span><i style="background:linear-gradient(135deg,transparent 45%,var(--muted) 45% 55%,transparent 55%)"></i>NULL</span>
+        <span><b class="mono">?</b> never written</span>
+        <span><i style="background:repeating-linear-gradient(45deg,var(--pad-a) 0 4px,var(--pad-b) 4px 8px);border:1px dashed var(--bad)"></i>freed</span>
+        <span><i style="border:2px solid var(--bad)"></i>leaked: nothing points to it</span>
+        <span><i style="border:2px solid var(--warn)"></i>the field this line reads or writes</span>
+      </div>
+      <div class="out hidden" id="out"></div>
+
+      <div class="narr" aria-live="polite">
+        <span class="count" id="count"></span>
+        <h4 id="ntitle"></h4>
+        <p id="nmsg"></p>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="resetBtn">Restart</button>
+        <button class="btn" id="backBtn">◀ Back</button>
+        <button class="btn primary" id="playBtn">▶ Play</button>
+        <button class="btn" id="stepBtn">Step ▶</button>
+        <label class="speed" for="speed">Speed <input type="range" id="speed" min="0.5" max="3" step="0.25" value="1"></label>
+        <span class="keys"><kbd>→</kbd> step &nbsp;<kbd>←</kbd> back &nbsp;<kbd>space</kbd> play &nbsp;<kbd>R</kbd> restart</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+/* ===================== model (no DOM) ===================== */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const HEAP = 0x5555555592a0;
+const sh = (a) => "…" + a.toString(16).slice(-4);
+const isRef = (t) => typeof t === "string" && t[0] !== "?" && t[0] !== "!" && t[0] !== "&";
+
+// Code lines may end in "@@tag1,tag2" so steps can name lines instead of counting them.
+function parseCode(lines) {
+  const text = [], tag = {};
+  (lines || []).forEach((l, i) => {
+    const k = l.lastIndexOf("@@");
+    if (k >= 0) { l.slice(k + 2).split(",").filter(Boolean).forEach((t) => (tag[t] = i)); l = l.slice(0, k); }
+    text.push(l);
+  });
+  return { text, tag };
+}
+
+function rec(sc) {
+  const C = parseCode(sc.c), Jv = parseCode(sc.java);
+  const m = { lanes: [], lists: [], nodes: [], blobs: [], arrs: [], ptrs: [], vars: [], out: [], hot: [], brk: [] };
+  const steps = [];
+  let top = HEAP, bin = [], nid = 0;
+  const resolve = (x, T) => (x == null ? [] : [].concat(x)).map((t) => {
+    if (typeof t === "number") return t;
+    if (!(t in T.tag)) throw new Error(sc.id + ": no code tag " + t);
+    return T.tag[t];
+  });
+  const a = {
+    steps, m,
+    lane(id, label, o) { m.lanes.push(Object.assign({ id, label, rows: 1, vars: true, kind: "n", cols: 4 }, o || {})); return a; },
+    list(name, lane, o) { m.lists.push(Object.assign({ name, lane, label: "List " + name, head: null, tail: null, size: 0, fields: ["head", "tail", "size"] }, o || {})); return a; },
+    L(name) { const l = m.lists.find((x) => x.name === name); if (!l) throw new Error("no list " + name); return l; },
+    malloc() { if (bin.length) return bin.pop(); const x = top; top += 32; return x; },
+    node(lane, col, row, val, kind) {
+      const id = "n" + ++nid;
+      const ln = m.lanes.find((x) => x.id === lane);
+      m.nodes.push({ id, lane, col, row, val: val === undefined ? null : val, next: "?", prev: "?", data: "?", kind: kind || ln.kind, addr: a.malloc(), freed: false });
+      return id;
+    },
+    N(id) { const n = m.nodes.find((x) => x.id === id) || m.blobs.find((x) => x.id === id); if (!n) throw new Error("no node " + id); return n; },
+    set(id, f, v) { a.N(id)[f] = v; return a; },
+    move(id, col, row) { const n = a.N(id); n.col = col; if (row != null) n.row = row; return a; },
+    free(id) { const n = a.N(id); n.freed = true; bin.push(n.addr); return a; },
+    drop(...ids) { m.nodes = m.nodes.filter((x) => !ids.includes(x.id)); m.blobs = m.blobs.filter((x) => !ids.includes(x.id)); return a; },
+    dropFreed() { m.nodes = m.nodes.filter((x) => !x.freed); m.blobs = m.blobs.filter((x) => !x.freed); return a; },
+    blob(lane, col, row, text) { const id = "s" + ++nid; m.blobs.push({ id, lane, col, row, text, addr: a.malloc(), freed: false }); return id; },
+    arr(id, lane, name, vals, o) { m.arrs.push(Object.assign({ id, lane, name, vals, row: 0 }, o || {})); return a; },
+    A(id) { return m.arrs.find((x) => x.id === id); },
+    ptr(n, t, type, o) {
+      const e = m.ptrs.find((x) => x.n === n);
+      if (e) { e.t = t; if (type) e.type = type; if (o) Object.assign(e, o); }
+      else {
+        // a pointer sits in the lane of whatever it first points at
+        const tid = typeof t === "string" ? t.replace(/^&/, "").split(".")[0] : null;
+        const tn = tid && (m.nodes.find((x) => x.id === tid) || m.blobs.find((x) => x.id === tid) || m.lists.find((x) => x.name === tid));
+        m.ptrs.push(Object.assign({ n, t, type: type || "Node *", lane: tn ? tn.lane : m.lanes[0].id, place: "below" }, o || {}));
+      }
+      return a;
+    },
+    P(n) { const e = m.ptrs.find((x) => x.n === n); return e ? e.t : undefined; },
+    unptr(...ns) { m.ptrs = m.ptrs.filter((x) => !ns.includes(x.n)); return a; },
+    // Put a list's nodes in columns by following next from head.
+    layout(name, start) {
+      const l = a.L(name); let t = l.head, i = start || 0; const seen = new Set();
+      while (isRef(t) && !seen.has(t)) { seen.add(t); const n = a.N(t); n.col = i++; n.row = 0; t = n.next; }
+      return a;
+    },
+    // Build a list without recording steps.
+    build(name, vals, kind) {
+      const l = a.L(name); let prev = null;
+      vals.forEach((v, i) => {
+        const id = a.node(l.lane, i, 0, v, kind);
+        const n = a.N(id); n.next = null; if (n.kind === "d") n.prev = prev;
+        if (prev) a.N(prev).next = id; else l.head = id;
+        prev = id;
+      });
+      l.tail = prev; l.size = vals.length;
+      return a;
+    },
+    vals(name) { const out = []; let t = a.L(name).head; const seen = new Set(); while (isRef(t) && !seen.has(t)) { seen.add(t); out.push(a.N(t).val); t = a.N(t).next; } return out; },
+    hot(...refs) { m.hot.push(...refs); return a; },
+    brk(o) { m.brk.push(o); return a; },
+    clearBrk() { m.brk = []; return a; },
+    v(n, val, type, cls) {
+      const e = m.vars.find((x) => x.n === n);
+      if (e) { e.v = String(val); if (type !== undefined) e.type = type; e.cls = cls || ""; }
+      else m.vars.push({ n, v: String(val), type: type || "", cls: cls || "" });
+      return a;
+    },
+    unv(...ns) { m.vars = m.vars.filter((x) => !ns.includes(x.n)); return a; },
+    out(t, cls) { m.out.push({ t, cls: cls || "" }); return a; },
+    outAdd(t) { if (!m.out.length) m.out.push({ t: "", cls: "" }); m.out[m.out.length - 1].t += t; return a; },
+    clearOut() { m.out = []; return a; },
+    // Start over with an empty heap (lanes stay).
+    clear() { m.lists = []; m.nodes = []; m.blobs = []; m.arrs = []; m.ptrs = []; m.vars = []; m.out = []; m.brk = []; top = HEAP; bin = []; return a; },
+    step(cl, title, text, jl) {
+      steps.push(Object.assign(JSON.parse(JSON.stringify(m)), { cl: resolve(cl, C), jl: resolve(jl, Jv), title, text }));
+      m.hot = [];
+      m.vars.forEach((x) => { if (x.cls === "hl") x.cls = ""; });
+      return a;
+    }
+  };
+  return a;
+}
+
+/* ===================== drawing (pure: returns SVG text) ===================== */
+const G = { CW: 44, CH: 38, ROWH: 88, LX: 40, LBW: 124, X0: 214, GAP: 50, VW: 74, VH: 40 };
+function draw(st, prevKeys, flash) {
+  const keys = new Map();
+  const out = [];          // shapes
+  const arrows = [];       // drawn after shapes
+  const vboxes = [];
+  const hot = new Set(st.hot);
+  const kOf = (k, v) => { keys.set(k, v); return flash && prevKeys.has(k) && prevKeys.get(k) !== v; };
+  const nodeById = {}; st.nodes.forEach((n) => (nodeById[n.id] = n));
+  const blobById = {}; st.blobs.forEach((b) => (blobById[b.id] = b));
+
+  // reachability: from list handles and pointer variables, through live nodes
+  const reach = new Set();
+  const walk = (t) => {
+    while (isRef(t) && !reach.has(t)) {
+      reach.add(t);
+      const n = nodeById[t];
+      if (!n || n.freed) return;
+      if (n.kind === "d") walk(n.prev);
+      if (n.kind === "g") walk(n.data);
+      t = n.next;
+    }
+  };
+  st.lists.forEach((l) => { walk(l.head); walk(l.tail); });
+  st.ptrs.forEach((p) => walk(p.t));
+
+  // lane geometry
+  let y = 6, W = 640;
+  const L = {};
+  st.lanes.forEach((ln) => {
+    const nw = ln.kind === "d" ? 3 * G.CW : 2 * G.CW;
+    const colw = nw + G.GAP;
+    const mainY = y + 70;
+    const lastRowY = mainY + (ln.rows - 1) * G.ROWH;
+    const varTop = lastRowY + G.CH / 2 + 46;
+    const bottom = ln.vars ? varTop + G.VH + 8 : lastRowY + G.CH / 2 + 26;
+    L[ln.id] = { ln, nw, colw, mainY, varTop, top: y, bottom };
+    W = Math.max(W, G.X0 + (ln.cols - 1) * colw + nw + 24);
+    if (ln.label) out.push(`<text class="lanel" x="${G.LX - 28}" y="${y + 16}">${esc(ln.label)}</text>`);
+    y = bottom + 14;
+  });
+
+  // node boxes
+  const box = {};
+  const fieldsOf = (k) => (k === "d" ? ["prev", "val", "next"] : k === "g" ? ["data", "next"] : ["val", "next"]);
+  const cellX = (n, f) => box[n.id].x + fieldsOf(n.kind).indexOf(f) * G.CW;
+  st.nodes.forEach((n) => {
+    const g = L[n.lane]; const fs = fieldsOf(n.kind);
+    const x = G.X0 + n.col * g.colw, cy = g.mainY + n.row * G.ROWH;
+    box[n.id] = { x, y: cy - G.CH / 2, w: fs.length * G.CW, h: G.CH, cx: x + fs.length * G.CW / 2, cy, n };
+  });
+  st.blobs.forEach((b) => {
+    const g = L[b.lane]; const n = b.text.length + 1, w = n * 20;
+    const x = G.X0 + b.col * g.colw, cy = g.mainY + b.row * G.ROWH;
+    box[b.id] = { x, y: cy - 13, w, h: 26, cx: x + w / 2, cy, b };
+  });
+
+  const ARR = { a: "ah", v: "ahv", pp: "ahp", bad: "ahb" };
+  function arrow(d, cls, key, val) {
+    const chg = kOf("ar:" + key, val);
+    arrows.push(`<path class="ar ${cls}${chg ? " chg" : ""}" d="${d}" marker-end="url(#${ARR[cls.split(" ")[0]] || "ah"})"/>`);
+  }
+  const C = (x1, y1, x2, y2, x3, y3, x4, y4) => `M${x1} ${y1} C${x2} ${y2} ${x3} ${y3} ${x4} ${y4}`;
+
+  // arrow out of a pointer field at (sx, sy), heading right, to target t
+  function linkArrow(sx, sy, t, srcBox, key, kind, end) {
+    const T = box[t]; if (!T) return;
+    const bad = T.n ? T.n.freed : T.b.freed;
+    const cls = bad ? "bad" : "a";
+    let d;
+    if (kind === "prev") {
+      if (Math.abs(T.cy - srcBox.cy) < 2 && T.x + T.w < sx && sx - (T.x + T.w) < G.GAP + G.CW) d = `M${sx} ${sy} L${T.x + T.w + 1} ${sy + 7}`;
+      else d = C(sx, sy, sx - 30, sy + 50, T.cx + 40, T.y + T.h + 50, T.cx + 10, T.y + T.h + 1);
+      return arrow(d, cls, key, t);
+    }
+    if (T === srcBox) {                                  // points at itself
+      d = C(sx, sy, sx + 60, sy - 80, T.x - 10, T.y - 60, T.x + 14, T.y - 1);
+    } else if (Math.abs(T.cy - srcBox.cy) < 2) {               // same row
+      if (T.x > sx && T.x - sx < G.GAP + G.CW) d = `M${sx} ${sy} L${T.x - 1} ${sy + (end || 0)}`;
+      else if (T.x > sx) d = C(sx, sy, sx + 40, sy - 62, T.x - 6, T.y - 46, T.x + 14, T.y - 1);
+      else d = C(sx, sy, sx + 30, sy + 64, T.x + T.w + 10, T.y + T.h + 50, T.x + T.w - 14, T.y + T.h + 1);
+    } else if (T.cy > srcBox.cy) {                              // target below
+      d = C(sx, sy, sx + 44, sy, T.cx, T.y - 46, T.cx, T.y - 1);
+    } else {                                             // target above
+      d = C(sx, sy, sx + 44, sy, T.cx - 8, T.y + T.h + 46, T.cx - 8, T.y + T.h + 1);
+    }
+    arrow(d, cls, key, t);
+  }
+  const nulSlash = (x, yy, w, h) => `<line class="slash" x1="${x + 6}" y1="${yy + h - 6}" x2="${x + w - 6}" y2="${yy + 6}"/>`;
+  const hotRect = (x, yy, w, h) => `<rect class="hot" x="${x - 3}" y="${yy - 3}" width="${w + 6}" height="${h + 6}" rx="6"/>`;
+
+  // list handles (struct List on the stack)
+  st.lists.forEach((l) => {
+    const g = L[l.lane]; const fs = l.fields;
+    const fh = 26, x = G.LX, top = g.mainY - fh / 2;
+    const h = [];
+    h.push(`<g class="lbox"><text class="lt" x="${x}" y="${top - 8}">${esc(l.label)}</text><rect class="bg" x="${x - 1}" y="${top - 1}" width="${G.LBW + 2}" height="${fh * fs.length + 2}" rx="5"/>`);
+    fs.forEach((f, i) => {
+      const yy = top + i * fh, val = l[f];
+      const chg = kOf(l.name + "." + f, String(val));
+      h.push(`<rect class="cellr${chg ? " chg" : ""}" x="${x + 54}" y="${yy + 2}" width="${G.LBW - 58}" height="${fh - 4}" rx="3"/>`);
+      h.push(`<text class="ln" x="${x + 8}" y="${yy + fh / 2 + 4.5}">${f}</text>`);
+      const vx = x + 54 + (G.LBW - 58) / 2;
+      if (f === "size") h.push(`<text class="val" x="${vx}" y="${yy + fh / 2 + 5}">${val}</text>`);
+      else if (val === null) h.push(nulSlash(x + 54, yy + 2, G.LBW - 58, fh - 4));
+      else if (isRef(val)) { h.push(`<circle class="dot" cx="${vx}" cy="${yy + fh / 2}" r="3.5"/>`); headTail(l, f, vx, yy + fh / 2, val); }
+      if (hot.has(l.name + "." + f)) h.push(hotRect(x + 54, yy + 2, G.LBW - 58, fh - 4));
+      box["&" + l.name + "." + f] = { x: x + 54, y: yy + 2, w: G.LBW - 58, h: fh - 4, cx: vx, cy: yy + fh / 2, list: true };
+    });
+    h.push("</g>");
+    out.push(h.join(""));
+  });
+  function headTail(l, f, sx, sy, t) {
+    const T = box[t]; if (!T) return;
+    const cls = T.n && T.n.freed ? "bad" : "v";
+    const ex0 = G.LX + G.LBW + 16;
+    let d;
+    if (Math.abs(T.cy - L[l.lane].mainY) < 2 && T.x < G.X0 + 4 && f === "head") d = `M${sx} ${sy} L${T.x - 1} ${T.cy - 4}`;
+    else if (Math.abs(T.cy - L[l.lane].mainY) < 2 && T.x < G.X0 + 4) d = C(sx, sy, ex0 + 10, sy, T.x - 30, T.cy + 8, T.x - 1, T.cy + 8);
+    else if (T.cy > L[l.lane].mainY + 2) d = C(sx, sy, ex0 + 30, sy, T.cx - 20, T.y - 60, T.cx - 8, T.y - 1);
+    else {
+      const trackY = T.y - (f === "head" ? 34 : 20);
+      const ex = T.cx + (f === "head" ? -10 : 10);
+      d = `M${sx} ${sy} L${ex0 - 6} ${sy} Q${ex0} ${sy} ${ex0} ${sy - 6} L${ex0} ${trackY + 6} Q${ex0} ${trackY} ${ex0 + 6} ${trackY} L${ex - 6} ${trackY} Q${ex} ${trackY} ${ex} ${trackY + 6} L${ex} ${T.y - 1}`;
+    }
+    arrow(d, cls, l.name + "." + f, t);
+  }
+
+  // arrays (slide 15)
+  st.arrs.forEach((A) => {
+    const g = L[A.lane]; const cy = g.mainY + A.row * G.ROWH, yy = cy - G.CH / 2;
+    const h = [`<g class="lbox"><text class="lt" x="${G.LX}" y="${yy - 8}">${esc(A.name)}</text></g>`];
+    A.vals.forEach((v, i) => {
+      const x = G.X0 + i * G.CW;
+      const chg = kOf(A.id + "." + i, String(v));
+      h.push(`<rect class="cellr${chg ? " chg" : ""}" x="${x}" y="${yy}" width="${G.CW}" height="${G.CH}" rx="2"/>`);
+      h.push(`<text class="val${v === null ? " q" : ""}" x="${x + G.CW / 2}" y="${cy + 5}">${v === null ? "?" : v}</text>`);
+      h.push(`<text class="fk" x="${x + 3}" y="${yy + 10}">[${i}]</text>`);
+      if (hot.has(A.id + "." + i)) h.push(hotRect(x, yy, G.CW, G.CH));
+    });
+    if (A.addr) h.push(`<text class="ad" x="${G.X0}" y="${yy + G.CH + 13}">${sh(A.addr)}: one block, ${A.vals.length * 4} bytes, side by side</text>`);
+    box[A.id] = { x: G.X0, y: yy, w: A.vals.length * G.CW, h: G.CH, cx: G.X0 + A.vals.length * G.CW / 2, cy };
+    out.push(`<g>${h.join("")}</g>`);
+  });
+
+  // nodes
+  st.nodes.forEach((n) => {
+    const B = box[n.id]; const fs = fieldsOf(n.kind);
+    const leaked = !n.freed && !reach.has(n.id);
+    const h = [`<g class="${n.freed ? "freed" : leaked ? "leaked" : ""}">`];
+    fs.forEach((f, i) => {
+      const x = B.x + i * G.CW, v = n[f];
+      const chg = kOf(n.id + "." + f, n.freed ? "freed" : String(v));
+      h.push(`<rect class="cellr${chg ? " chg" : ""}" x="${x}" y="${B.y}" width="${G.CW}" height="${G.CH}" rx="2"/>`);
+      h.push(`<text class="fk" x="${x + 3}" y="${B.y + 10}">${f}</text>`);
+      if (n.freed) { /* the allocator owns these bytes now */ }
+      else if (f === "val") h.push(`<text class="val${v === null ? " q" : ""}" x="${x + G.CW / 2}" y="${B.cy + 8}">${v === null ? "?" : esc(v)}</text>`);
+      else if (v === "?") h.push(`<text class="val q" x="${x + G.CW / 2}" y="${B.cy + 8}">?</text>`);
+      else if (v === "!") h.push(`<text class="gb" x="${x + G.CW / 2}" y="${B.cy + 7}">garbage</text>`);
+      else if (v === null) h.push(nulSlash(x, B.y + 6, G.CW, G.CH - 6));
+      else {
+        const dx = x + G.CW / 2, dy = B.cy + 3;
+        h.push(`<circle class="dot" cx="${dx}" cy="${dy}" r="3.5"/>`);
+        if (f === "next") linkArrow(dx, dy, v, B, n.id + ".next", "next", n.kind === "d" ? -7 : 0);
+        else if (f === "prev") linkArrow(dx, dy, v, B, n.id + ".prev", "prev");
+        else if (f === "data") { const T = box[v]; if (T) arrow(C(dx, dy, dx, dy + 40, T.x + 10, T.y - 40, T.x + 10, T.y - 1), T.b && T.b.freed ? "bad" : "a", n.id + ".data", v); }
+      }
+      if (hot.has(n.id + "." + f)) h.push(hotRect(x, B.y, G.CW, G.CH));
+      box["&" + n.id + "." + f] = { x, y: B.y, w: G.CW, h: G.CH, cx: x + G.CW / 2, cy: B.cy };
+    });
+    if (hot.has(n.id)) h.push(hotRect(B.x, B.y, B.w, B.h));
+    h.push(`<text class="ad" x="${B.x}" y="${B.y + B.h + 12}">${sh(n.addr)}</text>`);
+    if (n.freed || leaked) h.push(`<text class="st" x="${B.x + B.w}" y="${B.y - 5}" text-anchor="end">${n.freed ? "freed" : "leaked"}</text>`);
+    h.push("</g>");
+    out.push(h.join(""));
+  });
+
+  // strings from strdup (slide 14)
+  st.blobs.forEach((b) => {
+    const B = box[b.id]; const leaked = !b.freed && !reach.has(b.id);
+    const chars = b.text.split("").concat(["\\0"]);
+    const h = [`<g class="str ${b.freed ? "freed" : leaked ? "leaked" : ""}">`];
+    const chg = kOf(b.id, b.freed ? "f" : leaked ? "l" : "ok");
+    chars.forEach((c, i) => {
+      const x = B.x + i * 20, nul = i === chars.length - 1;
+      h.push(`<rect class="cellr${nul && !b.freed ? " nul" : ""}${chg ? " chg" : ""}" x="${x}" y="${B.y}" width="20" height="26" rx="2"/>`);
+      if (!b.freed) h.push(`<text class="val${nul ? " nul" : ""}" x="${x + 10}" y="${B.cy + 5}" style="font-size:${nul ? 10 : 14}px">${esc(c)}</text>`);
+    });
+    h.push(`<text class="ad" x="${B.x}" y="${B.y + 38}">${sh(b.addr)} · ${chars.length} bytes</text>`);
+    if (b.freed || leaked) h.push(`<text class="st" x="${B.x + B.w}" y="${B.y - 5}" text-anchor="end">${b.freed ? "freed" : "leaked"}</text>`);
+    h.push("</g>");
+    out.push(h.join(""));
+  });
+
+  // brackets (labels under a span of nodes)
+  st.brk.forEach((k) => {
+    const A = box[k.from], Bx = box[k.to]; if (!A || !Bx) return;
+    const yy = Math.max(A.y + A.h, Bx.y + Bx.h) + 20;
+    out.push(`<path class="brk" d="M${A.x} ${yy - 5} V${yy} H${Bx.x + Bx.w} V${yy - 5}"/><text class="bl" x="${(A.x + Bx.x + Bx.w) / 2}" y="${yy + 13}">${esc(k.label)}</text>`);
+  });
+
+  // pointer variables
+  const byLane = {};
+  st.ptrs.forEach((p) => (byLane[p.lane] = byLane[p.lane] || []).push(p));
+  Object.entries(byLane).forEach(([lid, ps]) => {
+    const g = L[lid];
+    const placed = [];
+    ps.forEach((p) => {
+      const T = typeof p.t === "string" ? box[p.t[0] === "&" ? p.t : p.t] : null;
+      const want = p.place === "left" ? G.LX : T ? T.cx - G.VW / 2 + (p.dx || 0) : 1e6;
+      placed.push({ p, T, want });
+    });
+    placed.sort((u, v) => u.want - v.want);
+    let right = -1e9;
+    placed.forEach((q) => {
+      if (q.p.place === "left") { q.x = G.LX; q.y = g.mainY - G.VH / 2; return; }
+      let x = q.want === 1e6 ? Math.max(right + 10, G.X0) : q.want;
+      x = Math.max(x, right + 10, 8);
+      q.x = x; q.y = g.varTop; right = x + G.VW; W = Math.max(W, right + 12);
+    });
+    placed.forEach((q) => {
+      const { p, T } = q;
+      const w = p.place === "left" ? G.LBW : G.VW;
+      const dang = T && T.n && T.n.freed;
+      const bad = dang || p.t === "!";
+      const pp = typeof p.t === "string" && p.t[0] === "&";
+      const sub = p.t === null ? "NULL" : p.t === "?" || p.t === undefined ? "? (unset)" : p.t === "!" ? "garbage" : dang ? "dangling" : p.type;
+      const chg = kOf("var:" + p.n, String(p.t));
+      vboxes.push(`<g class="vbox${bad ? " bad" : ""}${pp ? " pp" : ""}${chg ? " chg" : ""}"><rect x="${q.x}" y="${q.y}" width="${w}" height="${G.VH}" rx="6"/>` +
+        `<text class="n" x="${q.x + w / 2}" y="${q.y + 17}">${esc(p.n)}</text><text class="t" x="${q.x + w / 2}" y="${q.y + 32}">${esc(sub)}</text></g>`);
+      if (!T) return;
+      const cls = bad ? "bad" : pp ? "pp" : "v";
+      if (p.place === "left") {
+        const sx = q.x + w, sy = q.y + G.VH / 2;
+        const d = Math.abs(T.cy - sy) < 2 && T.x < G.X0 + 4 ? `M${sx} ${sy} L${T.x - 1} ${T.cy}` : C(sx, sy, sx + 50, sy, T.cx - 30, T.y - 50, T.cx - 8, T.y - 1);
+        arrow(d, cls, "var:" + p.n, p.t);
+        return;
+      }
+      const sx = q.x + w / 2, sy = q.y;
+      if (T.list) {   // &l->head: come in from the left side of the field
+        arrow(C(sx, sy, sx - 10, sy - 50, T.x - 50, T.cy + 10, T.x - 1, T.cy), cls, "var:" + p.n, p.t);
+      } else {
+        const same = placed.filter((o) => o.T === T);
+        const off = same.length > 1 ? (same.indexOf(q) - (same.length - 1) / 2) * 14 : 0;
+        const ex = T.cx + off, ey = T.y + T.h + 1;
+        arrow(C(sx, sy, sx, sy - 30, ex, ey + 34, ex, ey), cls, "var:" + p.n, p.t);
+      }
+    });
+  });
+
+  const H = y;
+  const defs = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" style="fill:var(--pad-b)"/><rect width="4" height="8" style="fill:var(--pad-a)"/></pattern>` +
+    Object.entries({ ah: "--arrow", ahv: "--t-stack", ahp: "--warn", ahb: "--bad" }).map(([id, c]) =>
+      `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill:var(${c})"/></marker>`).join("") + "</defs>";
+  const svg = `<svg class="dg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Diagram of the list in memory">${defs}${out.join("")}${arrows.join("")}${vboxes.join("")}</svg>`;
+  return { svg, keys, W, H };
+}
+
+/* ===================== shared code ===================== */
+const PF = [
+  "int push_front(List *l, int v) {@@pf0",
+  "    Node *n = malloc(sizeof *n);@@pf1",
+  "    if (n == NULL) return -1;@@pf2",
+  "    n->val  = v;@@pf3",
+  "    n->next = l->head;   // 1. link in@@pf4",
+  "    l->head = n;         // 2. then move@@pf5",
+  "    if (l->tail == NULL) // was empty@@pf6",
+  "        l->tail = n;@@pf7",
+  "    l->size++;@@pf8",
+  "    return 0;@@pf9",
+  "}"];
+const PB = [
+  "int push_back(List *l, int v) {@@pb0",
+  "    Node *n = malloc(sizeof *n);@@pb1",
+  "    if (n == NULL) return -1;@@pb2",
+  "    n->val  = v;@@pb3",
+  "    n->next = NULL;@@pb4",
+  "    if (l->tail != NULL)@@pb5",
+  "        l->tail->next = n;@@pb6",
+  "    else                 // was empty@@pb7",
+  "        l->head = n;@@pb8",
+  "    l->tail = n;@@pb9",
+  "    l->size++;@@pb10",
+  "    return 0;@@pb11",
+  "}"];
+const POP = [
+  "int pop_front(List *l, int *out) {@@p0",
+  "    Node *n = l->head;@@p1",
+  "    if (n == NULL) return -1; // empty@@p2",
+  "    *out = n->val;@@p3",
+  "    l->head = n->next;@@p4",
+  "    if (l->head == NULL)      // now empty@@p5",
+  "        l->tail = NULL;@@p6",
+  "    free(n);@@p7",
+  "    l->size--;@@p8",
+  "    return 0;@@p9",
+  "}"];
+
+// Whole operations with no intermediate steps (used where a scenario has already shown the lines).
+function pushFront(a, name, v) {
+  const l = a.L(name);
+  const id = a.node(l.lane, 0, 0, v);
+  a.set(id, "next", l.head); l.head = id; if (l.tail === null) l.tail = id; l.size++;
+  a.layout(name); return id;
+}
+function pushBack(a, name, v) {
+  const l = a.L(name);
+  const id = a.node(l.lane, l.size, 0, v);
+  a.set(id, "next", null);
+  if (l.tail !== null) a.set(l.tail, "next", id); else l.head = id;
+  l.tail = id; l.size++;
+  a.layout(name); return id;
+}
+function popFront(a, name) {
+  const l = a.L(name); const id = l.head;
+  if (id === null) return null;
+  const v = a.N(id).val;
+  l.head = a.N(id).next; if (l.head === null) l.tail = null;
+  a.free(id); l.size--;
+  a.move(id, a.N(id).col, 1);
+  return v;
+}
+const listStr = (a, name) => "[" + a.vals(name).join(", ") + "]";
+
+/* ===================== the walk-throughs ===================== */
+const SC = [];
+
+/* ---- push_front and push_back (slides 4-5) ---- */
+SC.push({
+  id: "push", group: "Building a list", label: "push_front & push_back", slide: "slides 4–5",
+  title: "A node, a handle for the whole list, and adding at either end",
+  blurb: "A List keeps head, tail and size. push_front and push_back each change two or three pointers, and both must handle the empty list.",
+  c: ["List l = {NULL, NULL, 0};@@m0", "push_front(&l, 2);@@m1", "push_front(&l, 1);@@m2", "push_back(&l, 3);@@m3", "push_back(&l, 4);@@m4", "", ...PF, "", ...PB],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 4 }).list("l", "l");
+    a.step("m0", "An empty list: three fields, no nodes",
+      "<code>l</code> is a struct on the stack. <code>head</code> and <code>tail</code> are <code>NULL</code> (the slash) and <code>size</code> is 0. A <code>Node</code> is 16 bytes on x86-64: a 4-byte <code>int</code>, 4 bytes of padding, and an 8-byte pointer. Each one is its own <code>malloc</code>, a 32-byte heap block.");
+    // push_front(&l, 2) on the empty list, line by line
+    let n = a.node("l", 0, 1); a.ptr("n", n);
+    a.step(["m1", "pf1"], "push_front(&l, 2): malloc a node",
+      "The new block arrives with both fields unset (<b>?</b>): <code>malloc</code> does not initialize memory. It sits below the list until it is linked in. Inside the function, <code>l</code> is a pointer to the struct, so <code>l-&gt;head</code> is the same field you see on the left.");
+    a.set(n, "val", 2).hot(n + ".val");
+    a.step(["pf2", "pf3"], "Not NULL, so fill in val",
+      "<code>malloc</code> succeeded. <code>n-&gt;val = 2</code>.");
+    a.set(n, "next", null).hot(n + ".next", "l.head");
+    a.step("pf4", "Step 1: link in. n->next = l->head",
+      "The new node points at whatever the list starts with now. The list is empty, so that is <code>NULL</code>.");
+    a.L("l").head = n; a.move(n, 0, 0).hot("l.head");
+    a.step("pf5", "Step 2: then move. l->head = n",
+      "Now the list starts at the new node.");
+    a.L("l").tail = n; a.hot("l.tail");
+    a.step(["pf6", "pf7"], "The list was empty, so tail moves too",
+      "<code>tail</code> was <code>NULL</code>. A one-node list has the same node at both ends. Forget this and the next <code>push_back</code> follows a <code>NULL</code> tail.");
+    a.L("l").size = 1; a.hot("l.size");
+    a.step(["pf8", "pf9"], "size++ and return 0",
+      "Every function that adds or removes a node must keep <code>size</code> right. Java's <code>size()</code> is always right because someone wrote this line in the library.");
+    // push_front(&l, 1)
+    a.unptr("n"); n = a.node("l", 0, 1, 1); a.set(n, "next", a.L("l").head); a.ptr("n", n).hot(n + ".next");
+    a.step(["m2", "pf1", "pf2", "pf3", "pf4"], "push_front(&l, 1): link the new node to the old head",
+      "Same lines. This time <code>l-&gt;head</code> is the node holding 2, so the new node's <code>next</code> points at it. Nothing in the list has changed yet.");
+    a.L("l").head = n; a.layout("l").hot("l.head");
+    a.step("pf5", "Then move head",
+      "<code>l-&gt;head = n</code>, and the list is <code>[1, 2]</code>. The order matters: if <code>head</code> moved first, the old head's address would be gone before we copied it.");
+    a.L("l").size = 2; a.hot("l.size");
+    a.step(["pf6", "pf8", "pf9"], "tail is not NULL, so it stays",
+      "Adding at the front never changes the last node. <code>size</code> is 2.");
+    // push_back(&l, 3)
+    a.unptr("n"); n = a.node("l", 2, 1, 3); a.set(n, "next", null); a.ptr("n", n).hot(n + ".next");
+    a.step(["m3", "pb1", "pb2", "pb3", "pb4"], "push_back(&l, 3): a node whose next is NULL",
+      "It will be the last node, so its <code>next</code> is <code>NULL</code> straight away.");
+    a.set(a.L("l").tail, "next", n).hot(a.L("l").tail + ".next");
+    a.step(["pb5", "pb6"], "l->tail->next = n",
+      "<code>tail</code> leads straight to the last node, so there is no walk. Its <code>next</code> changes from <code>NULL</code> to the new node.");
+    a.L("l").tail = n; a.layout("l").hot("l.tail");
+    a.step("pb9", "l->tail = n",
+      "Now <code>tail</code> points at the new last node. The list is <code>[1, 2, 3]</code>.");
+    a.L("l").size = 3; a.hot("l.size");
+    a.step(["pb10", "pb11"], "size is 3",
+      "Without a <code>tail</code> pointer, <code>push_back</code> would have to walk the whole list to find the end. Java's <code>addLast</code> is O(1) for the same reason.");
+    a.unptr("n"); pushBack(a, "l", 4);
+    a.step(["m4", "pb1", "pb4", "pb5", "pb6", "pb9", "pb10"], "push_back(&l, 4): the same four pointer moves",
+      "The result is <code>[1, 2, 3, 4]</code> with size 4: the same answer the code gave when it was run. Every operation was O(1), whatever the length of the list.");
+    return a.steps;
+  }
+});
+
+/* ---- order matters (slide 5) ---- */
+SC.push({
+  id: "order", group: "Building a list", label: "Swap two lines", slide: "slide 5",
+  title: "Order matters: move head before linking in",
+  blurb: "The same push_front with its two key lines swapped. It compiles without a warning, and the list is ruined.",
+  c: ["// lines 1 and 2 of push_front, swapped",
+    "int push_front(List *l, int v) {",
+    "    Node *n = malloc(sizeof *n);@@a",
+    "    if (n == NULL) return -1;",
+    "    n->val  = v;@@b",
+    "    l->head = n;         // 2. moved first@@c",
+    "    n->next = l->head;   // 1. now reads n@@d",
+    "    if (l->tail == NULL)",
+    "        l->tail = n;",
+    "    l->size++;@@e",
+    "    return 0;",
+    "}", "", "push_front(&l, 0);      // l is [1, 2]@@m"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 3 }).list("l", "l");
+    a.build("l", [1, 2]); a.layout("l", 1);
+    a.step("m", "Predict before you step",
+      "The list is <code>[1, 2]</code>. In this version <code>head</code> moves before the new node is linked in. What does the list look like afterwards?");
+    const n = a.node("l", 0, 1, 0); a.ptr("n", n);
+    a.step(["a", "b"], "malloc and fill in val",
+      "Nothing has gone wrong yet. The new node holds 0 and its <code>next</code> is unset.");
+    const old = a.L("l").head;
+    a.L("l").head = n; a.hot("l.head");
+    a.step("c", "l->head = n: the old head's address is gone",
+      "Only <code>head</code> knew where node 1 was. Now nothing points to it, so it is <b>leaked</b>. Node 2 survives only because <code>tail</code> still points at it.");
+    a.set(n, "next", n).move(n, 0, 0).hot(n + ".next");
+    a.step("d", "n->next = l->head: the node points at itself",
+      "<code>l-&gt;head</code> is already <code>n</code>, so <code>n-&gt;next = n</code>. The list is now a single node in a loop.");
+    a.L("l").size = 3; a.out("0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 …");
+    a.step("e", "size says 3. A walk never ends",
+      "A <code>for (p = l-&gt;head; p != NULL; p = p-&gt;next)</code> loop prints 0 forever. <code>size</code> says 3, <code>tail</code> points at a node that cannot be reached from <code>head</code>, and node 1 is leaked. Link in first, <i>then</i> move <code>head</code>.");
+    void old;
+    return a.steps;
+  }
+});
+
+/* ---- pop_front (slide 6) ---- */
+SC.push({
+  id: "pop", group: "Building a list", label: "pop_front", slide: "slide 6",
+  title: "pop_front reports failure instead of throwing",
+  blurb: "The value comes back through an out parameter and success through the return value. Read the value before free.",
+  java: ["Deque<Integer> d = new ArrayDeque<>();", "...", "int v = d.removeFirst();@@jr", "// empty: NoSuchElementException@@jx", "", "Integer w = d.pollFirst();@@jp", "// empty: returns null@@jn"],
+  c: ["int v;                       // l is [1, 2]@@m0", "pop_front(&l, &v);@@m1", "pop_front(&l, &v);@@m2", "if (pop_front(&l, &v) != 0)@@m3", "    puts(\"empty\");@@m4", "", ...POP],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 3 }).list("l", "l");
+    a.build("l", [1, 2]);
+    a.v("v", "?", "int (unset)");
+    a.step("m0", "A list of two, and an int for the result",
+      "<code>v</code> has not been set. <code>pop_front</code> will write into it through a pointer, the way <code>scanf</code> does.");
+    let n = a.L("l").head; a.ptr("n", n).v("out", "&v", "int *").hot("l.head");
+    a.step(["m1", "p1"], "pop_front(&l, &v): n = l->head",
+      "<code>out</code> holds the address of <code>v</code>. <code>n</code> now points at the first node.");
+    a.step("p2", "n is not NULL, so the list is not empty", "No early return.");
+    a.v("v", 1, "int", "hl").hot(n + ".val");
+    a.step("p3", "*out = n->val: v becomes 1",
+      "The value goes out through the pointer, while the node is still ours to read.", "jr");
+    a.L("l").head = a.N(n).next; a.move(n, 0, 1).hot("l.head");
+    a.step("p4", "l->head = n->next: unlink it",
+      "The list now starts at 2. Only <code>n</code> still points at the old first node.");
+    a.step("p5", "head is not NULL, so tail stays", "There is still a node in the list, and it is the last one already.");
+    a.free(n);
+    a.step("p7", "free(n)",
+      "The block goes back to the allocator, and <code>n</code> is dangling. That is why the value was read on the line before: after <code>free</code>, <code>n-&gt;val</code> is a read of freed memory.");
+    a.L("l").size = 1; a.unptr("n", "out").dropFreed().hot("l.size"); a.layout("l");
+    a.step(["p8", "p9"], "size-- and return 0", "Save, unlink, free: the pattern for every removal. The list is <code>[2]</code>.");
+    n = a.L("l").head; a.ptr("n", n).v("out", "&v", "int *");
+    a.v("v", 2, "int", "hl"); a.L("l").head = null; a.move(n, 0, 1).hot("l.head");
+    a.step(["m2", "p1", "p2", "p3", "p4"], "Second call: v = 2, and head becomes NULL",
+      "Same lines. The node's <code>next</code> was <code>NULL</code>, so now <code>head</code> is too. But <code>tail</code> still points at the node.");
+    a.L("l").tail = null; a.hot("l.tail");
+    a.step(["p5", "p6"], "Now empty, so tail = NULL as well",
+      "Without this line, <code>tail</code> would point at a freed block after the next line, and the next <code>push_back</code> would write into it.");
+    a.free(n); a.L("l").size = 0;
+    a.step(["p7", "p8", "p9"], "free, size 0, return 0", "The list is empty again: both ends <code>NULL</code>, size 0.");
+    a.unptr("n").dropFreed(); a.ptr("n", null).v("out", "&v", "int *");
+    a.step(["m3", "p1", "p2"], "Third call: n is NULL, so return -1",
+      "Nothing to remove. <code>*out</code> is never written, so <code>v</code> still holds 2 from last time. A caller that ignores the return value would use that stale 2.");
+    a.unptr("n").unv("out").out("empty");
+    a.step("m4", "The caller checks, and Java throws",
+      "<code>removeFirst</code> on an empty deque throws <code>NoSuchElementException</code>; <code>pollFirst</code> returns <code>null</code>. An <code>int</code> has no spare value meaning \"nothing\", so C reports it in a separate channel.", ["jx", "jp", "jn"]);
+    return a.steps;
+  }
+});
+
+/* ---- remove_value with a pointer to a pointer (slide 7) ---- */
+SC.push({
+  id: "remove", group: "Building a list", label: "Remove with Node **", slide: "slide 7",
+  title: "A pointer to a pointer removes the special case",
+  blurb: "pp does not point at a node. It points at the link that leads to one: first l->head, then a next field. One assignment then removes the first node or any other.",
+  java: ["list.remove(Integer.valueOf(v));@@j"],
+  c: ["remove_value(&l, 1);      // l is [1, 2, 3, 4]@@m1", "remove_value(&l, 4);@@m2", "",
+    "int remove_value(List *l, int v) {", "    Node *prev = NULL;@@r1", "    for (Node **pp = &l->head; *pp != NULL;@@r2", "         pp = &(*pp)->next) {@@r3",
+    "        if ((*pp)->val == v) {@@r4", "            Node *dead = *pp;@@r5", "            *pp = dead->next;    // bypass it@@r6",
+    "            if (l->tail == dead)@@r7", "                l->tail = prev;@@r8", "            free(dead);@@r9", "            l->size--;@@r10",
+    "            return 1;@@r11", "        }", "        prev = *pp;@@r12", "    }", "    return 0;", "}"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 4 }).list("l", "l");
+    a.build("l", [1, 2, 3, 4]);
+    const [n1, n2, n3, n4] = a.m.nodes.map((x) => x.id);
+    a.step("m1", "The list [1, 2, 3, 4]", "First remove the head (1), then the tail (4). Watch the orange arrow: that is <code>pp</code>.", "j");
+    a.ptr("prev", null).ptr("pp", "&l.head", "Node **");
+    a.step(["r1", "r2"], "pp = &l->head",
+      "<code>pp</code> holds the address of the <code>head</code> field itself. So <code>*pp</code> is the first node, and assigning to <code>*pp</code> changes <code>l-&gt;head</code>.");
+    a.hot(n1 + ".val");
+    a.step("r4", "(*pp)->val == 1: found it", "<code>*pp</code> is the node holding 1.");
+    a.ptr("dead", n1);
+    a.step("r5", "dead = *pp", "Keep a pointer to the node so it can be freed after it is unlinked.");
+    a.L("l").head = n2; a.move(n1, 0, 1).hot("l.head");
+    a.step("r6", "*pp = dead->next: this changed l->head",
+      "Because <code>pp</code> points at <code>l-&gt;head</code>, the assignment moved <code>head</code> to 2. No <code>if</code> for the head case.");
+    a.step("r7", "tail is not dead", "The last node is still 4, so <code>tail</code> stays.");
+    a.free(n1);
+    a.step("r9", "free(dead)", "Unlinked first, then freed. <code>dead</code> is dangling now, and nothing else points at the block.");
+    a.L("l").size = 3; a.unptr("prev", "pp", "dead").dropFreed().layout("l").hot("l.size");
+    a.step(["r10", "r11"], "size is 3, return 1", "The list is <code>[2, 3, 4]</code>.");
+    a.ptr("prev", null).ptr("pp", "&l.head", "Node **");
+    a.step(["m2", "r1", "r2"], "remove_value(&l, 4): start again at &l->head", "This time the match is at the far end.");
+    a.ptr("prev", n2).ptr("pp", "&" + n2 + ".next").hot(n2 + ".val");
+    a.step(["r4", "r12", "r3"], "2 is not 4: prev = *pp, pp = &(*pp)->next",
+      "<code>pp</code> now holds the address of the <code>next</code> field <i>inside</i> node 2. <code>prev</code> trails one node behind, for <code>tail</code>.");
+    a.ptr("prev", n3).ptr("pp", "&" + n3 + ".next").hot(n3 + ".val");
+    a.step(["r4", "r12", "r3"], "3 is not 4: step again", "<code>pp</code> points at node 3's <code>next</code> field.");
+    a.hot(n4 + ".val");
+    a.step("r4", "(*pp)->val == 4: found it", "<code>*pp</code>, the value in node 3's <code>next</code> field, is node 4.");
+    a.ptr("dead", n4); a.set(n3, "next", null); a.move(n4, 3, 1).hot(n3 + ".next");
+    a.step(["r5", "r6"], "*pp = dead->next: the same line changed node 3",
+      "Exactly the line that moved <code>head</code> before. Now <code>pp</code> points into node 3, so node 3's <code>next</code> becomes <code>NULL</code>.");
+    a.L("l").tail = n3; a.hot("l.tail");
+    a.step(["r7", "r8"], "tail was dead, so tail = prev",
+      "This is why <code>prev</code> was kept. Forget it and <code>tail</code> points at a freed block.");
+    a.free(n4); a.L("l").size = 2;
+    a.step(["r9", "r10", "r11"], "free, size 2, return 1",
+      "The list is <code>[2, 3]</code> with <code>tail</code> on 3. In Java, <code>list.remove(Integer.valueOf(4))</code> does the walk, the relinking and the free. Careful: <code>list.remove(4)</code> on a <code>List&lt;Integer&gt;</code> removes index 4, not the value 4.", "j");
+    return a.steps;
+  }
+});
+
+/* ---- walking and freeing (slide 8) ---- */
+SC.push({
+  id: "free", group: "Building a list", label: "Walk & free", slide: "slide 8",
+  title: "A for-each loop, and the free that must not use what it frees",
+  blurb: "Walking a list is a for loop over a pointer. Freeing it needs one extra variable: save next before free.",
+  java: ["for (int x : list)@@j0", "    System.out.print(x + \" \");@@j1", "", "list.clear();@@j3", "// nodes become garbage;", "// the collector frees them"],
+  c: ["for (Node *p = l->head; p != NULL; p = p->next)@@w0", "    printf(\"%d \", p->val);@@w1", "",
+    "Node *p = l->head;@@f0", "while (p != NULL) {@@f1", "    Node *next = p->next;  // save first@@f2", "    free(p);@@f3", "    p = next;@@f4", "}",
+    "l->head = l->tail = NULL;@@f5", "l->size = 0;@@f6", "", "// WRONG: p->next is read after free(p)@@x0",
+    "for (Node *p = l->head; p != NULL; p = p->next)@@x1", "    free(p);@@x2"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 1, cols: 3 }).list("l", "l");
+    a.build("l", [1, 2, 3]);
+    const [n1, n2, n3] = a.m.nodes.map((x) => x.id);
+    a.ptr("p", n1); a.out("1 ");
+    a.step(["w0", "w1"], "p = l->head, print 1", "<code>p</code> is a second pointer to the first node. Walking moves <code>p</code>, never <code>head</code>.", ["j0", "j1"]);
+    a.ptr("p", n2).outAdd("2 ").hot(n1 + ".next");
+    a.step(["w0", "w1"], "p = p->next, print 2", "Follow the pointer stored in the node.", ["j0", "j1"]);
+    a.ptr("p", n3).outAdd("3 ").hot(n2 + ".next");
+    a.step(["w0", "w1"], "p = p->next, print 3", "The last node: its <code>next</code> is <code>NULL</code>.", ["j0", "j1"]);
+    a.ptr("p", null).hot(n3 + ".next");
+    a.step("w0", "p is NULL: the walk is done",
+      "That is Java's for-each loop with the iterator written out. In Java you would now call <code>clear()</code> and let the collector free the nodes. In C, every node must be freed.", ["j0", "j3"]);
+    a.ptr("p", n1);
+    a.step("f0", "Free the list: p = l->head", "Three nodes, three <code>free</code> calls.");
+    a.ptr("next", n2).hot(n1 + ".next");
+    a.step(["f1", "f2"], "Save next first", "<code>next</code> gets node 2's address while node 1 is still ours to read.");
+    a.free(n1);
+    a.step("f3", "free(p)",
+      "Node 1 is gone. <code>p</code> and <code>l-&gt;head</code> both dangle (red), but neither is read again: we already have <code>next</code>.");
+    a.ptr("p", n2);
+    a.step("f4", "p = next", "The rest of the list was reachable through <code>next</code>.");
+    a.ptr("next", n3).free(n2).ptr("p", n3);
+    a.step(["f1", "f2", "f3", "f4"], "Second node: save, free, advance", "Same three lines.");
+    a.ptr("next", null).free(n3).ptr("p", null);
+    a.step(["f1", "f2", "f3", "f4"], "Last node: next is NULL, so p becomes NULL", "The loop ends. Three <code>malloc</code>s, three <code>free</code>s.");
+    a.L("l").head = null; a.L("l").tail = null; a.L("l").size = 0; a.unptr("p", "next").dropFreed().hot("l.head", "l.tail", "l.size");
+    a.step(["f5", "f6"], "Reset the handle",
+      "Otherwise <code>head</code> and <code>tail</code> keep pointing at freed blocks, and the next <code>push_back</code> writes into one.");
+    // the obvious version
+    a.clear().list("l", "l").build("l", [1, 2, 3]);
+    const [b1] = a.m.nodes.map((x) => x.id);
+    a.ptr("p", b1);
+    a.step(["x0", "x1"], "The obvious version: p = l->head", "The same list <code>[1, 2, 3]</code>, freed with the loop at the bottom of the code.");
+    a.free(b1);
+    a.step("x2", "free(p)",
+      "Fine on its own. But glibc keeps its free list <i>inside</i> freed blocks: it has just written its own data over the first 16 bytes, which is exactly where <code>val</code> and <code>next</code> were. Node 2 is now marked leaked: the only pointer to it was in the block that was just freed.");
+    a.ptr("p", "!").out("ERROR: AddressSanitizer: heap-use-after-free … READ of size 8", "er");
+    a.step("x1", "p = p->next reads freed memory",
+      "This is the use after free. AddressSanitizer stops the program right here: <b>heap-use-after-free, READ of size 8</b>, eight bytes because it is reading the <code>next</code> pointer. Without the sanitizer, <code>p</code> just gets whatever the allocator left there.");
+    a.out("Segmentation fault (core dumped)", "er");
+    a.step("x2", "Without the sanitizer: a crash, or not",
+      "In a plain build it crashed with a segmentation fault. With a different allocator, <code>next</code> might survive the <code>free</code> and the loop would seem to work, which is how this bug passes tests. Save <code>next</code> <i>before</i> you free.");
+    return a.steps;
+  }
+});
+
+/* ---- reverse (slide 9) ---- */
+SC.push({
+  id: "reverse", group: "Building a list", label: "Reverse", slide: "slide 9",
+  title: "Collections.reverse, with three pointers",
+  blurb: "No new nodes and no copying: each next pointer is turned round once. O(n) time, O(1) extra memory.",
+  c: ["void reverse(List *l) {", "    Node *prev = NULL, *p = l->head;@@r1", "    l->tail = p;           // old head is new tail@@r2",
+    "    while (p != NULL) {@@r3", "        Node *next = p->next; // save@@r4", "        p->next = prev;       // turn the arrow@@r5",
+    "        prev = p;             // step forward@@r6", "        p = next;@@r7", "    }", "    l->head = prev;@@r8", "}"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 1, cols: 3 }).list("l", "l");
+    a.build("l", [2, 3, 5]);
+    const [x, y, z] = a.m.nodes.map((q) => q.id);
+    a.step(null, "Before: [2, 3, 5]", "The nodes will stay where they are. Only the arrows turn round.");
+    a.ptr("prev", null).ptr("p", x);
+    a.step("r1", "prev = NULL, p = l->head", "<code>prev</code> is the part already reversed (nothing yet). <code>p</code> is the next node to turn.");
+    a.L("l").tail = x; a.hot("l.tail");
+    a.step("r2", "l->tail = p", "The old first node will be the new last node.");
+    a.ptr("next", y).hot(x + ".next");
+    a.step(["r3", "r4"], "Save next", "Once <code>p-&gt;next</code> is overwritten, this is the only way to reach the rest of the list.");
+    a.set(x, "next", null).hot(x + ".next");
+    a.step("r5", "p->next = prev: turn the arrow", "Node 2 now ends the reversed part, so its <code>next</code> is <code>NULL</code>.");
+    a.ptr("prev", x).ptr("p", y);
+    a.step(["r6", "r7"], "Step forward", "<code>prev</code> moves to 2 and <code>p</code> to 3.");
+    a.ptr("next", z).set(y, "next", x).hot(y + ".next");
+    a.step(["r4", "r5"], "Save next, turn the arrow", "Node 3 now points back at 2.");
+    a.ptr("prev", y).ptr("p", z);
+    a.step(["r6", "r7"], "Step forward", "<code>prev</code> is 3, <code>p</code> is 5.");
+    a.ptr("next", null).set(z, "next", y).hot(z + ".next");
+    a.step(["r4", "r5"], "Last node: next is NULL", "Node 5 now points back at 3.");
+    a.ptr("prev", z).ptr("p", null);
+    a.step(["r6", "r7", "r3"], "p is NULL: the loop ends", "Every arrow has been turned. <code>prev</code> is at the old last node.");
+    a.L("l").head = z; a.unptr("next").hot("l.head");
+    a.step("r8", "l->head = prev", "The list now starts at 5.");
+    a.unptr("prev", "p").layout("l");
+    a.step(null, "After: [5, 3, 2]",
+      "Redrawn in list order: head 5, tail 2. Java's <code>Collections.reverse</code> on a <code>LinkedList</code> swaps values from both ends instead, using its <code>prev</code> pointers. Save <code>next</code> before you overwrite <code>p-&gt;next</code>: the same rule as freeing, for the same reason.");
+    return a.steps;
+  }
+});
+
+/* ---- practice 1 (slide 10) ---- */
+SC.push({
+  id: "p1-trace", group: "Practice, part 1", label: "1 Trace it", slide: "slide 10",
+  title: "Practice 1: trace it",
+  blurb: "Draw the list after each call. What are v, head, tail and size at the end?",
+  c: ["List l = {0}; int v;@@t0", "push_front(&l, 1);@@t1", "push_back(&l, 2);@@t2", "push_front(&l, 3);@@t3", "pop_front(&l, &v);@@t4"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 3, vars: false }).list("l", "l");
+    a.v("v", "?", "int (unset)");
+    a.step("t0", "Predict before you step", "<code>{0}</code> sets every field to zero: <code>head</code> and <code>tail</code> are <code>NULL</code>, <code>size</code> is 0. Draw the boxes yourself, then step.");
+    pushFront(a, "l", 1);
+    a.step("t1", "push_front(&l, 1): [1]", "The list was empty, so <code>head</code> and <code>tail</code> both point at the new node.");
+    pushBack(a, "l", 2);
+    a.step("t2", "push_back(&l, 2): [1, 2]", "Added after <code>tail</code>; <code>tail</code> moves to 2.");
+    pushFront(a, "l", 3);
+    a.step("t3", "push_front(&l, 3): [3, 1, 2]", "Added before <code>head</code>; <code>tail</code> stays on 2.");
+    const v = popFront(a, "l"); a.v("v", v, "int", "hl"); a.layout("l");
+    a.step("t4", "pop_front(&l, &v): v = 3", "The first node is unlinked and freed; its value went out through <code>&amp;v</code>.");
+    a.dropFreed();
+    a.step(null, "Answer", "The list is <code>[1, 2]</code>: <b>v = 3</b>, <b>head</b> is the node holding 1, <b>tail</b> the node holding 2, <b>size = 2</b>.");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p1-bug", group: "Practice, part 1", label: "2 Find the bug", slide: "slide 10",
+  title: "Practice 1: find the bug",
+  blurb: "This push_back works on a list that already has a node. What happens on an empty one? Name both missing checks.",
+  c: ["int push_back(List *l, int v) {", "  Node *n = malloc(sizeof *n);@@b1", "  n->val = v;@@b2", "  n->next = NULL;@@b3", "  l->tail->next = n;@@b4", "  l->tail = n;@@b5", "  l->size++;@@b6", "  return 0;", "}", "",
+    "push_back(&l, 7);       // l is [5]@@c1", "push_back(&e, 7);       // e is empty@@c2"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 2 }).list("l", "l");
+    a.build("l", [5]);
+    a.step(null, "Predict before you step", "First the call on <code>[5]</code>, then the same call on an empty list.");
+    pushBack(a, "l", 7);
+    a.step(["c1", "b1", "b2", "b3", "b4", "b5", "b6"], "On [5] it works", "<code>tail</code> is the node holding 5, so <code>l-&gt;tail-&gt;next = n</code> links the new node after it. The list is <code>[5, 7]</code>.");
+    a.clear().list("e", "l", { label: "List e" });
+    const n = a.node("l", 0, 1); a.ptr("n", n);
+    a.step(["c2", "b1"], "Now an empty list: malloc", "First missing check: <code>malloc</code> can return <code>NULL</code>, and then <code>n-&gt;val</code> on the next line would crash.");
+    a.set(n, "val", 7).set(n, "next", null);
+    a.step(["b2", "b3"], "Fill in the node", "Fine so far.");
+    a.hot("e.tail").out("Segmentation fault (core dumped)", "er");
+    a.step("b4", "l->tail->next: tail is NULL",
+      "On an empty list <code>l-&gt;tail</code> is <code>NULL</code>, so <code>l-&gt;tail-&gt;next</code> dereferences <code>NULL</code>. It crashed with a segmentation fault.");
+    a.step(null, "Answer: two missing checks",
+      "Check that <code>malloc</code> did not return <code>NULL</code>, and handle the empty list: if <code>tail</code> is <code>NULL</code>, set <code>head</code> instead. This version never sets <code>head</code> at all, so even without the crash the list would look empty. The correct version is in the <a href=\"#push\">push_back walk-through</a>.");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p1-sorted", group: "Practice, part 1", label: "3 Write it", slide: "slide 10",
+  title: "Practice 1: insert_sorted with a Node **",
+  blurb: "Keep the list ascending. One solution: walk a Node ** to the link where the value belongs, then splice the node in there. No special case for the front.",
+  c: ["int insert_sorted(List *l, int v) {", "    Node **pp = &l->head;@@i1", "    while (*pp != NULL && (*pp)->val < v)@@i2", "        pp = &(*pp)->next;@@i3",
+    "    Node *n = malloc(sizeof *n);@@i4", "    if (n == NULL) return -1;@@i5", "    n->val  = v;@@i6", "    n->next = *pp;@@i7", "    *pp = n;@@i8",
+    "    if (n->next == NULL)@@i9", "        l->tail = n;@@i10", "    l->size++;@@i11", "    return 0;", "}", "", "// insert 5, 1, 9, 3, 7 in that order@@c0"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 5 }).list("l", "l");
+    a.step("c0", "Try writing it first", "Hint: a <code>Node **</code> that points at <code>l-&gt;head</code> or at some node's <code>next</code> field, like <code>remove_value</code>. Then step through one solution.");
+    const L = a.L("l");
+    // 5 into the empty list
+    a.ptr("pp", "&l.head", "Node **");
+    a.step(["i1", "i2"], "Insert 5: pp = &l->head, and *pp is NULL", "The list is empty, so the walk stops at once.");
+    let n = a.node("l", 0, 1, 5); a.set(n, "next", null); a.ptr("n", n);
+    a.step(["i4", "i5", "i6", "i7"], "n->next = *pp (NULL)", "The new node gets whatever the link held: <code>NULL</code>.");
+    L.head = n; a.move(n, 0, 0).hot("l.head");
+    a.step("i8", "*pp = n sets l->head", "Because <code>pp</code> points at <code>head</code>.");
+    L.tail = n; L.size = 1; a.hot("l.tail");
+    a.step(["i9", "i10", "i11"], "next is NULL, so it is the new tail", "<code>[5]</code>.");
+    const n5 = n;
+    // 1 at the front
+    a.ptr("pp", "&l.head").unptr("n");
+    n = a.node("l", 0, 1, 1); a.set(n, "next", n5); a.ptr("n", n).hot(n5 + ".val");
+    a.step(["i1", "i2", "i4", "i6", "i7"], "Insert 1: 5 < 1 is false, so pp stays at &l->head", "The new node links to the old first node.");
+    L.head = n; L.size = 2; a.layout("l").hot("l.head");
+    a.step(["i8", "i9", "i11"], "*pp = n: a new head, with no special case", "The same line as before. <code>[1, 5]</code>; <code>tail</code> stays.");
+    const n1 = n;
+    // 9 at the end
+    a.unptr("n").ptr("pp", "&" + n5 + ".next");
+    a.step(["i2", "i3"], "Insert 9: walk to the end", "1 &lt; 9 and 5 &lt; 9, so <code>pp</code> moves to node 1's <code>next</code>, then node 5's, which holds <code>NULL</code>.");
+    n = a.node("l", 2, 1, 9); a.set(n, "next", null); a.ptr("n", n);
+    a.set(n5, "next", n); L.size = 3; a.hot(n5 + ".next");
+    a.step(["i4", "i7", "i8"], "*pp = n now changes node 5's next", "<code>pp</code> points into node 5, so that is the link that changes.");
+    L.tail = n; a.layout("l").hot("l.tail");
+    a.step(["i9", "i10", "i11"], "It is the new tail", "<code>[1, 5, 9]</code>.");
+    const n9 = n;
+    // 3 in the middle
+    a.unptr("n").ptr("pp", "&" + n1 + ".next").hot(n5 + ".val");
+    a.step(["i1", "i2", "i3"], "Insert 3: stop at node 1's next", "1 &lt; 3, so step once. 5 &lt; 3 is false, so stop: <code>pp</code> is the link from 1 to 5.");
+    n = a.node("l", 1, 1, 3); a.set(n, "next", n5); a.ptr("n", n).hot(n + ".next");
+    a.step(["i4", "i6", "i7"], "n->next = *pp: the new node points at 5", "Link in first...");
+    a.set(n1, "next", n); L.size = 4; a.hot(n1 + ".next");
+    a.step(["i8", "i11"], "*pp = n: node 1 now points at 3", "...then redirect the link. <code>tail</code> is untouched because 3 is not last.");
+    a.unptr("n", "pp").layout("l");
+    a.step(null, "[1, 3, 5, 9]", "Redrawn in order.");
+    n = a.node("l", 3, 0, 7); a.set(n, "next", n9); a.set(n5, "next", n); L.size = 5; a.layout("l");
+    a.step(["i1", "i2", "i3", "i4", "i7", "i8", "i11"], "Insert 7: [1, 3, 5, 7, 9]",
+      "Same steps: <code>pp</code> stops at node 5's <code>next</code>. The result is <code>[1, 3, 5, 7, 9]</code> with <code>tail</code> on 9, which is what the code produced when it was run.");
+    return a.steps;
+  }
+});
+
+/* ---- stack and queue (slide 12) ---- */
+SC.push({
+  id: "stackqueue", group: "Beyond the singly linked list", label: "Stack & queue", slide: "slide 12",
+  title: "One list, two disciplines",
+  blurb: "A stack goes in and out at the head. A queue goes in at the tail and out at the head. Both are O(1) with the functions you already have.",
+  java: ["Deque<Integer> stack = new ArrayDeque<>();", "stack.push(1); stack.push(2); stack.push(3);@@js1", "stack.pop();      // 3@@js2", "",
+    "Queue<Integer> q = new ArrayDeque<>();", "q.offer(1); q.offer(2); q.offer(3);@@jq1", "q.poll();         // 1@@jq2"],
+  c: ["// stack: in and out at the head", "push_front(&st, 1); push_front(&st, 2);@@s1", "push_front(&st, 3);@@s2", "pop_front(&st, &v);         // 3@@s3", "",
+    "// queue: in at the tail, out at the head", "push_back(&q, 1); push_back(&q, 2);@@q1", "push_back(&q, 3);@@q2", "pop_front(&q, &v);          // 1@@q3"],
+  build() {
+    const a = rec(this);
+    a.lane("st", "Stack", { rows: 2, cols: 3, vars: false }).list("st", "st", { label: "List st" });
+    a.lane("q", "Queue", { rows: 2, cols: 3, vars: false }).list("q", "q", { label: "List q" });
+    pushFront(a, "st", 1); pushFront(a, "st", 2);
+    a.step("s1", "Stack: push 1, push 2", "Each <code>push_front</code> puts the newest value at the head.", "js1");
+    pushFront(a, "st", 3);
+    a.step("s2", "Push 3", "The stack is <code>[3, 2, 1]</code>: last in is first.", "js1");
+    let v = popFront(a, "st"); a.v("v", v, "int", "hl"); a.layout("st");
+    a.step("s3", "pop_front: 3 comes out", "Last in, first out.", "js2");
+    a.dropFreed(); pushBack(a, "q", 1); pushBack(a, "q", 2);
+    a.step("q1", "Queue: offer 1, offer 2", "<code>push_back</code> adds at the tail.", "jq1");
+    pushBack(a, "q", 3);
+    a.step("q2", "Offer 3", "The queue is <code>[1, 2, 3]</code>.", "jq1");
+    v = popFront(a, "q"); a.v("v", v, "int", "hl"); a.layout("q");
+    a.step("q3", "pop_front: 1 comes out", "First in, first out.", "jq2");
+    a.dropFreed().hot("q.tail");
+    a.step(null, "Why not leave from the tail?",
+      "Removing the last node means changing the <code>next</code> of the node <i>before</i> it, and a singly linked list can only find that by walking from the head. So queues leave from the head. A linked stack grows until <code>malloc</code> fails, unlike the fixed-size array stack from the LC-3 calculator. Java recommends <code>ArrayDeque</code> for both: an array is faster.");
+    return a.steps;
+  }
+});
+
+/* ---- doubly linked (slide 13) ---- */
+SC.push({
+  id: "doubly", group: "Beyond the singly linked list", label: "Doubly linked", slide: "slide 13",
+  title: "What java.util.LinkedList actually is",
+  blurb: "With a prev pointer in every node, a node you already hold can be unlinked in O(1): its neighbors are one pointer away.",
+  c: ["typedef struct DNode {", "    int           val;", "    struct DNode *prev, *next;", "} DNode;", "",
+    "void d_unlink(DList *l, DNode *n) {", "    if (n->prev) n->prev->next = n->next;@@u1", "    else         l->head       = n->next;@@u2",
+    "    if (n->next) n->next->prev = n->prev;@@u3", "    else         l->tail       = n->prev;@@u4", "    free(n);@@u5", "    l->size--;@@u6", "}", "",
+    "d_unlink(&l, n20);     // 10 <-> 20 <-> 30@@c1", "d_unlink(&l, n10);@@c2"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 3, kind: "d" }).list("l", "l", { label: "DList l" });
+    a.build("l", [10, 20, 30], "d");
+    const [x, y, z] = a.m.nodes.map((q) => q.id);
+    a.step(null, "10 ⇄ 20 ⇄ 30", "Each node has <code>prev</code> and <code>next</code>: 24 bytes instead of 16, and four pointers to keep consistent on every change instead of two.");
+    a.ptr("n", y);
+    a.step("c1", "d_unlink(&l, n20)", "We already hold the node. No walk is needed to find its neighbors.");
+    a.set(x, "next", z).hot(x + ".next");
+    a.step("u1", "n->prev exists: n->prev->next = n->next", "Node 10 now skips forward to 30.");
+    a.set(z, "prev", x).move(y, 1, 1).hot(z + ".prev");
+    a.step("u3", "n->next exists: n->next->prev = n->prev", "Node 30 now points back to 10. Nothing in the list points at 20 any more.");
+    a.free(y); a.L("l").size = 2;
+    a.step(["u5", "u6"], "free(n), size--", "O(1): no loop anywhere. That is how Java's <code>Iterator.remove</code> works on a <code>LinkedList</code>.");
+    a.unptr("n").dropFreed().layout("l").out("forward:  10 30").out("backward: 30 10");
+    a.step(null, "Walk it both ways", "Forward from <code>head</code> along <code>next</code>, backward from <code>tail</code> along <code>prev</code>. Both agree, and <code>size</code> is 2.");
+    a.ptr("n", x);
+    a.step("c2", "d_unlink(&l, n10): the first node", "Now the other branches of the <code>if</code>s matter.");
+    a.L("l").head = z; a.move(x, 0, 1).hot("l.head");
+    a.step(["u1", "u2"], "n->prev is NULL, so l->head = n->next", "There is no previous node to update, so the list handle changes instead.");
+    a.set(z, "prev", null).hot(z + ".prev");
+    a.step("u3", "n->next exists: its prev becomes NULL", "30 is now the first node.");
+    a.free(x); a.L("l").size = 1; a.unptr("n");
+    a.step(["u5", "u6"], "free, size 1", "Each <code>else</code> handles an end of the list. The second practice set shows what happens without them.");
+    return a.steps;
+  }
+});
+
+/* ---- void * (slide 14) ---- */
+SC.push({
+  id: "generic", group: "Beyond the singly linked list", label: "A list of anything", slide: "slide 14",
+  title: "Generics in Java, void * in C",
+  blurb: "A node can hold a void * to anything. The list frees its nodes; whether it also frees what they point to is a decision the caller makes.",
+  java: ["List<String> names = new LinkedList<>();", "names.add(\"pear\");@@ja", "String s = names.get(0);   // checked@@jg"],
+  c: ["typedef struct GNode {", "    void         *data;    // anything", "    struct GNode *next;", "} GNode;", "",
+    "GNode *head = NULL;@@g0", "head = g_push(head, strdup(\"pear\"));@@g1", "head = g_push(head, strdup(\"fig\"));@@g2",
+    "char *s = head->data;      // unchecked@@g3", "g_free(head, free);@@g4", "",
+    "void g_free(GNode *h, void (*free_data)(void *)) {", "    while (h != NULL) {@@f1", "        GNode *next = h->next;@@f2",
+    "        if (free_data) free_data(h->data);@@f3", "        free(h);@@f4", "        h = next;@@f5", "    }", "}"],
+  build() {
+    const a = rec(this);
+    a.lane("g", "", { rows: 2, cols: 2, kind: "g" });
+    a.ptr("head", null, "GNode *", { place: "left" });
+    a.step("g0", "An empty list of anything", "Just a head pointer this time.");
+    const sp = a.blob("g", 0, 1, "pear");
+    const np = a.node("g", 0, 0); a.set(np, "data", sp).set(np, "next", null); a.ptr("head", np);
+    a.step("g1", "strdup(\"pear\"), then g_push",
+      "<code>strdup</code> returns a <code>malloc</code>'d copy of the string: 5 bytes with the terminator. <code>g_push</code> mallocs a node whose <code>data</code> points at it. Two allocations.", "ja");
+    const sf = a.blob("g", 0, 1, "fig");
+    const nf = a.node("g", 0, 0); a.set(nf, "data", sf).set(nf, "next", np); a.ptr("head", nf);
+    a.move(np, 1, 0).move(sp, 1, 1);
+    a.step("g2", "Push fig at the front", "Four blocks now: two nodes and two strings.");
+    a.ptr("s", sf, "char *").out("fig pear").hot(nf + ".data");
+    a.step("g3", "s = head->data: no check at all",
+      "<code>void *</code> converts to any pointer type silently. Store an <code>int *</code> and read it as a <code>char *</code> and the compiler says nothing. Java's <code>names.get(0)</code> is checked to be a <code>String</code>. A walk printing each <code>data</code> as a string shows <code>fig pear</code>.", "jg");
+    a.unptr("s").ptr("h", nf, "GNode *").ptr("next", np, "GNode *");
+    a.step(["g4", "f1", "f2"], "g_free(head, free): save next", "The same save-free-advance loop as before.");
+    a.free(sf);
+    a.step("f3", "free_data(h->data) frees the string", "Because the caller passed <code>free</code>, the list frees what each node points to as well.");
+    a.free(nf).ptr("h", np);
+    a.step(["f4", "f5"], "free(h), h = next", "Node and string both gone.");
+    a.free(sp).free(np).ptr("h", null).ptr("next", null, "GNode *");
+    a.step(["f1", "f2", "f3", "f4", "f5"], "Second node: string, then node", "Four blocks released: two nodes and two strings.");
+    a.unptr("h", "next");
+    a.step(null, "Who owns the data?",
+      "<code>head</code> still points at a freed node: set it to <code>NULL</code>. Passing <code>NULL</code> instead of <code>free</code> would leave both strings allocated; the <a href=\"#p2-leak\">third practice problem</a> shows that leak. Java needs neither the function pointer nor the decision: generics check the type, and the collector settles ownership.");
+    return a.steps;
+  }
+});
+
+/* ---- array or list (slide 15) ---- */
+SC.push({
+  id: "arraylist", group: "Beyond the singly linked list", label: "Array or list?", slide: "slide 15",
+  title: "The choice java.util makes you make",
+  blurb: "Index, insert at the front, and memory: the same five values in an array and in a list.",
+  java: ["List<Integer> a = new ArrayList<>();", "List<Integer> l = new LinkedList<>();", "a.get(3);        // O(1)@@j1", "l.get(3);        // O(n): walks@@j2",
+    "a.add(0, 5);     // O(n): shifts@@j3", "l.addFirst(5);   // O(1)@@j4"],
+  c: ["int a[6] = {10, 20, 30, 40, 50};   // 5 used@@a0", "int x = a[3];                // one step@@a1", "",
+    "Node *p = l.head;            // l is 10..50@@l0", "for (int i = 0; i < 3; i++)@@l1", "    p = p->next;             // three steps@@l2", "int y = p->val;@@l3", "",
+    "memmove(a + 1, a, 5 * sizeof *a);  // O(n)@@a2", "a[0] = 5;@@a3", "push_front(&l, 5);           // O(1)@@l4"],
+  build() {
+    const a = rec(this);
+    a.lane("a", "Array", { rows: 1, cols: 6, vars: false });
+    a.lane("l", "Linked list", { rows: 2, cols: 6 }).list("l", "l");
+    a.arr("a", "a", "int a[6]", [10, 20, 30, 40, 50, null], { addr: 0x555555559300 });
+    a.build("l", [10, 20, 30, 40, 50]);
+    // scatter the node addresses, as a real heap would after some use
+    [0x5555555593a0, 0x5555555592c0, 0x555555559340, 0x5555555592a0, 0x555555559360].forEach((ad, i) => (a.m.nodes[i].addr = ad));
+    const ids = a.m.nodes.map((q) => q.id);
+    a.v("array bytes", 24, "6 ints, one block").v("list bytes", 160, "5 blocks × 32");
+    a.step(["a0", "l0"], "The same five values, two layouts",
+      "The array is one block with the values side by side. Each list node is its own 32-byte block, wherever <code>malloc</code> found room: look at the addresses. For 1,000 ints that is about 4,000 bytes against about 32,000.");
+    a.hot("a.3").v("steps", 1, "for a[3]", "hl");
+    a.step("a1", "a[3]: one step", "<code>a[3]</code> is <code>*(a + 3)</code>: the address is computed directly. Any index costs the same.", "j1");
+    a.ptr("p", ids[0]).v("steps", 0, "for the list", "hl");
+    a.step("l0", "The list has no index: start at head", "To reach the fourth value, follow <code>next</code> three times.", "j2");
+    for (let i = 1; i <= 3; i++) {
+      a.ptr("p", ids[i]).v("steps", i, "for the list", "hl").hot(ids[i - 1] + ".next");
+      a.step(["l1", "l2"], "p = p->next (" + i + " of 3)", i === 3 ? "Three hops to reach index 3: O(n). Each hop goes to a different block, and on real hardware each one can miss the cache. Walking an array reads neighbors that share cache lines." : "Each hop reads a pointer to find the next block.", "j2");
+    }
+    a.unptr("p").unv("steps");
+    a.A("a").vals = [10, 10, 20, 30, 40, 50]; a.hot("a.1", "a.2", "a.3", "a.4", "a.5");
+    a.step("a2", "Insert at the front of the array: shift everything", "<code>memmove</code> moves all five values one place right to make room: O(n).", "j3");
+    a.A("a").vals = [5, 10, 20, 30, 40, 50]; a.hot("a.0");
+    a.step("a3", "a[0] = 5", "Now the array is full. One more insert would need <code>realloc</code>.", "j3");
+    pushFront(a, "l", 5); a.v("list bytes", 192, "6 blocks × 32");
+    a.step("l4", "The list: two pointer writes", "<code>push_front</code> costs the same at any length: O(1).", "j4");
+    a.step(null, "Most of the time the array wins",
+      "Arrays win on indexing, memory and cache behavior; lists win when you insert and remove in the middle through pointers you already hold. That is why <code>ArrayList</code> is Java's default.");
+    return a.steps;
+  }
+});
+
+/* ---- practice 2 (slide 16) ---- */
+SC.push({
+  id: "p2-queue", group: "Practice, part 2", label: "1 Trace the queue", slide: "slide 16",
+  title: "Practice 2: trace the queue",
+  blurb: "Give the three values popped and the list that is left. What is the Java with offer and poll?",
+  java: ["Queue<Integer> q = new ArrayDeque<>();", "q.offer(1); q.offer(2); q.offer(3);@@j1", "q.poll();   // ?@@j2", "q.offer(4);@@j3", "q.poll();   // ?@@j4", "q.poll();   // ?@@j5"],
+  c: ["push_back(&q, 1);@@1", "push_back(&q, 2);@@2", "push_back(&q, 3);@@3", "pop_front(&q, &v);   // -> ?@@4", "push_back(&q, 4);@@5", "pop_front(&q, &v);   // -> ?@@6", "pop_front(&q, &v);   // -> ?@@7"],
+  build() {
+    const a = rec(this);
+    a.lane("q", "", { rows: 2, cols: 4, vars: false }).list("q", "q", { label: "List q" });
+    a.step(null, "Predict before you step", "Write down the three popped values first.");
+    pushBack(a, "q", 1); a.step("1", "push_back 1", "<code>[1]</code>", "j1");
+    pushBack(a, "q", 2); a.step("2", "push_back 2", "<code>[1, 2]</code>", "j1");
+    pushBack(a, "q", 3); a.step("3", "push_back 3", "<code>[1, 2, 3]</code>", "j1");
+    let v = popFront(a, "q"); a.v("v", v, "int", "hl").out("popped " + v); a.layout("q");
+    a.step("4", "pop_front → 1", "First in, first out.", "j2");
+    a.dropFreed(); pushBack(a, "q", 4);
+    a.step("5", "push_back 4", "<code>[2, 3, 4]</code>. Look at the new node's address: <code>malloc</code> handed back the block that held 1, which was just freed.", "j3");
+    v = popFront(a, "q"); a.v("v", v, "int", "hl").outAdd(", " + v); a.layout("q");
+    a.step("6", "pop_front → 2", "<code>[3, 4]</code>", "j4");
+    a.dropFreed(); v = popFront(a, "q"); a.v("v", v, "int", "hl").outAdd(", " + v); a.layout("q");
+    a.step("7", "pop_front → 3", "<code>[4]</code>", "j5");
+    a.dropFreed();
+    a.step(null, "Answer", "Pops <b>1, 2, 3</b> and leaves <b>[4]</b>. In Java: <code>offer</code> for each <code>push_back</code> and <code>poll</code> for each <code>pop_front</code>, on an <code>ArrayDeque</code>.", ["j1", "j2", "j3", "j4", "j5"]);
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p2-crash", group: "Practice, part 2", label: "2 Find the crash", slide: "slide 16",
+  title: "Practice 2: find the crash",
+  blurb: "Which nodes can this d_unlink remove safely, and which crash? What else goes wrong even when it does not crash?",
+  c: ["void d_unlink(DList *l, DNode *n) {", "  n->prev->next = n->next;@@x1", "  n->next->prev = n->prev;@@x2", "  free(n);@@x3", "  l->size--;@@x4", "}", "",
+    "d_unlink(&l, n20);     // the middle@@c1", "d_unlink(&l, n10);     // the first@@c2"],
+  build() {
+    const a = rec(this);
+    a.lane("l", "", { rows: 2, cols: 3, kind: "d" }).list("l", "l", { label: "DList l" });
+    a.build("l", [10, 20, 30], "d");
+    const [x, y, z] = a.m.nodes.map((q) => q.id);
+    a.step(null, "Predict before you step", "Compare it with the version on slide 13: the four <code>if</code>s are gone.");
+    a.ptr("n", y).set(x, "next", z).set(z, "prev", x).move(y, 1, 1);
+    a.step(["c1", "x1", "x2"], "The middle node: both neighbors exist", "Both lines work, because node 20 has a node on each side.");
+    a.free(y); a.L("l").size = 2;
+    a.step(["x3", "x4"], "free and size--", "<code>[10, 30]</code>. Correct, this time.");
+    a.dropFreed().layout("l").ptr("n", x).hot(x + ".prev");
+    a.out("Segmentation fault (core dumped)", "er");
+    a.step(["c2", "x1"], "The first node: n->prev is NULL", "<code>n-&gt;prev-&gt;next</code> dereferences <code>NULL</code>. Crash. Removing the last node crashes on the next line instead, at <code>n-&gt;next-&gt;prev</code>.");
+    a.hot("l.head");
+    a.step(null, "Answer",
+      "Only a node with both neighbors is safe. And <code>l-&gt;head</code> and <code>l-&gt;tail</code> are never updated: even with the <code>NULL</code> dereferences guarded, removing the first or last node would leave the handle pointing at freed memory. The fix is the four-way <code>if</code>/<code>else</code> in the <a href=\"#doubly\">doubly linked walk-through</a>.");
+    return a.steps;
+  }
+});
+SC.push({
+  id: "p2-leak", group: "Practice, part 2", label: "3 Find the leak", slide: "slide 16",
+  title: "Practice 2: find the leak",
+  blurb: "What leaks, and how many bytes? Fix it with one argument.",
+  c: ["GNode *g = NULL;@@0", "g = g_push(g, strdup(\"pear\"));@@1", "g = g_push(g, strdup(\"fig\"));@@2", "g_free(g, NULL);@@3", "", "g_free(g, free);        // the fix@@4"],
+  build() {
+    const a = rec(this);
+    a.lane("g", "", { rows: 2, cols: 2, kind: "g", vars: false });
+    a.ptr("g", null, "GNode *", { place: "left" });
+    a.step("0", "Predict before you step", "<code>g_free</code> is the function from slide 14. Its second argument says what to do with each node's <code>data</code>.");
+    const sp = a.blob("g", 0, 1, "pear"); const np = a.node("g", 0, 0); a.set(np, "data", sp).set(np, "next", null); a.ptr("g", np);
+    a.step("1", "Push pear", "A 5-byte string and a node.");
+    const sf = a.blob("g", 0, 1, "fig"); const nf = a.node("g", 0, 0); a.set(nf, "data", sf).set(nf, "next", np); a.ptr("g", nf);
+    a.move(np, 1, 0).move(sp, 1, 1);
+    a.step("2", "Push fig", "A 4-byte string and a node. Four blocks.");
+    a.free(nf).free(np); a.v("leaked", "9 bytes", "in 2 allocations", "bad");
+    a.out("SUMMARY: AddressSanitizer: 9 byte(s) leaked in 2 allocation(s).", "er");
+    a.step("3", "g_free(g, NULL): the nodes go, the strings stay",
+      "With <code>NULL</code>, <code>g_free</code> frees only the nodes. The strings were reachable only through the nodes, so they leak: 5 bytes for \"pear\" and 4 for \"fig\", terminators included. That is exactly AddressSanitizer's report. (<code>g</code> itself is left dangling: set it to <code>NULL</code> afterwards.) The report appears when the program exits, and in testing it hid the program's own buffered output, which is worth knowing.");
+    a.clear(); a.ptr("g", null, "GNode *", { place: "left" });
+    const sp2 = a.blob("g", 1, 1, "pear"); const np2 = a.node("g", 1, 0); a.set(np2, "data", sp2).set(np2, "next", null);
+    const sf2 = a.blob("g", 0, 1, "fig"); const nf2 = a.node("g", 0, 0); a.set(nf2, "data", sf2).set(nf2, "next", np2);
+    a.ptr("g", nf2).free(sf2).free(nf2).free(sp2).free(np2).ptr("g", null); a.v("leaked", "0 bytes", "", "ok");
+    a.step("4", "The fix: g_free(g, free)", "Now each string is freed before its node: four blocks, four frees, nothing leaked. Then set <code>g = NULL</code>.");
+    return a.steps;
+  }
+});
+
+/* ===================== UI ===================== */
+if (typeof document !== "undefined") (function () {
+  const $ = (id) => document.getElementById(id);
+  let cur = 0, steps = [], si = 0, timer = null;
+  let prevKeys = new Map();
+
+  function hiCode(line) {
+    let s = line.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    let code = s, cm = "";
+    const k = s.indexOf("//");
+    if (k >= 0) { code = s.slice(0, k); cm = s.slice(k); }
+    code = code.replace(/("(?:[^"\\]|\\.)*")|\b(char|int|void|size_t|for|if|else|while|return|struct|typedef|sizeof|NULL|new)\b/g,
+      (m, str, kw) => str ? '<span class="str">' + str + "</span>" : '<span class="kw">' + kw + "</span>");
+    return code + (cm ? '<span class="cm">' + cm + "</span>" : "");
+  }
+
+  function buildTabs() {
+    const groups = [];
+    SC.forEach((sc, i) => {
+      let g = groups.find((x) => x.name === sc.group);
+      if (!g) groups.push((g = { name: sc.group, items: [] }));
+      g.items.push(i);
+    });
+    $("tabs").innerHTML = groups.map((g) =>
+      '<div class="tg"><span class="tgl">' + esc(g.name) + '</span><div class="tgb">' +
+      g.items.map((i) => '<button class="tab" role="tab" data-i="' + i + '" id="tab-' + SC[i].id + '">' + esc(SC[i].label) +
+        (SC[i].group.startsWith("Practice") ? "" : "<small>" + esc(SC[i].slide.replace("slides ", "").replace("slide ", "")) + "</small>") + "</button>").join("") +
+      "</div></div>").join("");
+    $("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) load(+b.dataset.i); });
+  }
+
+  function load(i) {
+    stop();
+    cur = i;
+    const sc = SC[i];
+    steps = sc.build();
+    si = 0; prevKeys = new Map();
+    document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(+b.dataset.i === i)));
+    try { history.replaceState(null, "", "#" + sc.id); } catch (e) {}
+    $("scTitle").innerHTML = esc(sc.title) + '<span class="sl">' + esc(sc.slide) + "</span>";
+    $("scBlurb").textContent = sc.blurb;
+    let html = "";
+    if (sc.java) html += '<p class="lang j">Java</p><div class="code" id="codeJ">' + parseCode(sc.java).text.map((l) => '<div class="ln">' + (hiCode(l) || " ") + "</div>").join("") + "</div>";
+    html += '<p class="lang">C</p><div class="code" id="codeC">' + parseCode(sc.c).text.map((l) => '<div class="ln">' + (hiCode(l) || " ") + "</div>").join("") + "</div>";
+    $("codeWrap").innerHTML = html;
+    render(false);
+  }
+
+  function render(flash) {
+    const st = steps[si];
+    document.querySelectorAll("#codeC .ln").forEach((el, i) => el.classList.toggle("focus", st.cl.includes(i)));
+    document.querySelectorAll("#codeJ .ln").forEach((el, i) => el.classList.toggle("focus", st.jl.includes(i)));
+    const d = draw(st, prevKeys, flash);
+    $("dg").innerHTML = d.svg;
+    prevKeys = d.keys;
+    $("vars").innerHTML = st.vars.map((v) =>
+      '<div class="var ' + v.cls + '"><span class="vn">' + esc(v.n) + '</span><span class="vv">' + esc(v.v) + "</span>" + (v.type ? '<span class="vt">' + esc(v.type) + "</span>" : "") + "</div>").join("");
+    const out = $("out");
+    if (st.out.length) {
+      out.classList.remove("hidden");
+      out.innerHTML = st.out.map((o) => '<div class="' + o.cls + '">' + (esc(o.t) || "&nbsp;") + "</div>").join("");
+    } else out.classList.add("hidden");
+    $("count").textContent = "Step " + (si + 1) + " of " + steps.length;
+    $("ntitle").innerHTML = st.title;
+    $("nmsg").innerHTML = st.text;
+    $("backBtn").disabled = si === 0;
+    $("stepBtn").disabled = si === steps.length - 1;
+    $("playBtn").textContent = timer ? "❚❚ Pause" : si === steps.length - 1 ? "↺ Replay" : "▶ Play";
+  }
+
+  function go(n) { const t = Math.max(0, Math.min(steps.length - 1, n)); const fwd = t === si + 1; si = t; render(fwd); }
+  function stop() { if (timer) { clearTimeout(timer); timer = null; } }
+  function tick() {
+    if (si >= steps.length - 1) { stop(); $("playBtn").textContent = "↺ Replay"; return; }
+    go(si + 1);
+    timer = setTimeout(tick, 2800 / +$("speed").value);
+    $("playBtn").textContent = "❚❚ Pause";
+  }
+  function play() {
+    if (timer) { stop(); $("playBtn").textContent = si === steps.length - 1 ? "↺ Replay" : "▶ Play"; return; }
+    if (si >= steps.length - 1) { si = 0; render(false); }
+    timer = setTimeout(tick, 900 / +$("speed").value);
+    $("playBtn").textContent = "❚❚ Pause";
+  }
+
+  $("resetBtn").onclick = () => { stop(); go(0); };
+  $("backBtn").onclick = () => { stop(); go(si - 1); };
+  $("stepBtn").onclick = () => { stop(); go(si + 1); };
+  $("playBtn").onclick = play;
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight") { stop(); go(si + 1); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { stop(); go(si - 1); e.preventDefault(); }
+    else if (e.key === " ") { if (e.target.closest("button")) return; play(); e.preventDefault(); }
+    else if (e.key === "r" || e.key === "R") { stop(); go(0); }
+  });
+  window.addEventListener("hashchange", () => { const i = SC.findIndex((s) => "#" + s.id === location.hash); if (i >= 0 && i !== cur) load(i); });
+
+  buildTabs();
+  let start = 0;
+  try { const i = SC.findIndex((s) => "#" + s.id === location.hash); if (i >= 0) start = i; } catch (e) {}
+  load(start);
+})();
+</script>
+</body>
+</html>
